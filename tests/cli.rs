@@ -156,6 +156,76 @@ fn preserves_unknown_and_refuses_repository_output() {
 }
 
 #[test]
+fn challenges_citations_and_groups_only_confirmed_related_claims() {
+    let fixture = Fixture::new(json!({}));
+    fixture.put(
+        "evidence.txt",
+        "shared failure\nsymptom a\nsymptom b\nunrelated\nexception\n",
+    );
+    fixture.commit();
+    let claim = |id: &str, line, quote: &str| {
+        json!({
+            "id":id,"title":id,"status":"confirmed","severity":"high","confidence":"high",
+            "effort":"low","action":"Verify the requested correction.",
+            "evidence":[{"path":"evidence.txt","line":line,"quote":quote}]
+        })
+    };
+    let cause = claim("cause", 1, "shared failure");
+    let mut first = claim("symptom-a", 2, "symptom a");
+    first["cause"] = json!("cause");
+    let mut second = claim("symptom-b", 3, "symptom b");
+    second["cause"] = json!("symptom-a");
+    let mut disputed = claim("disputed", 4, "unrelated");
+    disputed["counterevidence"] = json!([{"path":"evidence.txt","line":5,"quote":"exception"}]);
+    disputed["dissent"] = json!(["A reviewer reported an accepted exception."]);
+    let claims = fixture.scratch.path().join("claims.json");
+    fs::write(
+        &claims,
+        json!({"schemaVersion":1,"claims":[cause,first,second,claim("distinct",4,"unrelated"),
+        disputed,claim("bad-citation",21,"absent")]})
+        .to_string(),
+    )
+    .unwrap();
+    let claims = claims.to_str().unwrap();
+    let review = fixture.run(&["review", "--claims", claims]);
+    let directory = artifacts(&review);
+    let artifact = directory.join("review.json");
+    let data = read(&artifact);
+    assert_eq!(
+        data["groups"][0]["symptoms"],
+        json!(["symptom-a", "symptom-b"])
+    );
+    assert!(stdout(&review).contains("## P1 · distinct"));
+    assert!(stdout(&review).contains("Counterevidence `evidence.txt:5` · matched"));
+    assert!(stdout(&review).contains("Disagreement: A reviewer"));
+    assert_eq!(data["claims"][5]["status"], "unknown");
+    let validate = [
+        "validate",
+        "--claims",
+        claims,
+        "--artifact",
+        artifact.to_str().unwrap(),
+    ];
+    assert!(fixture.run(&validate).status.success());
+    let mut tampered = data;
+    tampered["claims"][5]["status"] = json!("confirmed");
+    fs::write(&artifact, tampered.to_string()).unwrap();
+    assert!(!fixture.run(&validate).status.success());
+    fixture.put(
+        "evidence.txt",
+        "corrected cause\nsymptom a\nsymptom b\nunrelated\nexception\n",
+    );
+    fixture.commit();
+    let later = fixture.run(&["review", "--claims", claims]);
+    let results = read(&artifacts(&later).join("review.json"));
+    assert_eq!(results["claims"][0]["status"], "unknown");
+    assert_eq!(results["claims"][1]["status"], "unknown");
+    assert_eq!(results["claims"][2]["status"], "unknown");
+    assert_eq!(results["claims"][3]["status"], "confirmed");
+    assert_eq!(results["groups"], json!([]));
+}
+
+#[test]
 fn resumes_after_budget_pause_without_rewriting_completed_artifacts() {
     let fixture = Fixture::new(json!({"scripts":{"test":"touch executed"}}));
     let before = fixture.git(&["status", "--porcelain"]);

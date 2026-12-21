@@ -3,6 +3,7 @@ mod delivery;
 mod process;
 mod readiness;
 mod repo;
+mod review;
 mod session;
 mod tool;
 
@@ -38,6 +39,15 @@ enum Command {
         graph: Option<PathBuf>,
         #[arg(long)]
         delivery_evidence: Option<PathBuf>,
+        #[arg(long)]
+        claims: Option<PathBuf>,
+    },
+    #[command(about = "Check reviewer claims against Git evidence and prioritize the results")]
+    Review {
+        #[arg(long)]
+        repo: PathBuf,
+        #[arg(long)]
+        claims: PathBuf,
     },
     #[command(about = "Install or verify an approved analyzer outside the target")]
     SetupTool {
@@ -267,6 +277,7 @@ fn validate(
     artifact: &Path,
     graph: Option<&Path>,
     delivery_evidence: Option<&Path>,
+    claims: Option<&Path>,
 ) -> Result<()> {
     let repo = Repo::open(repo)?;
     let artifact = external(
@@ -279,8 +290,13 @@ fn validate(
         .as_str()
         .filter(|value| is_revision(value))
         .context("Expected a versioned assessment with a Git revision.")?;
-    let (expected, label, failure) = match (given["criterion"].as_str(), graph, delivery_evidence) {
-        (Some(checks::ARCHITECTURE), Some(path), None) => {
+    let (expected, label, failure) = match (
+        given["criterion"].as_str(),
+        graph,
+        delivery_evidence,
+        claims,
+    ) {
+        (Some(checks::ARCHITECTURE), Some(path), None, None) => {
             let path = external(
                 &repo,
                 path,
@@ -293,17 +309,17 @@ fn validate(
                 "The architecture assessment disagrees with graph or Git evidence.",
             )
         }
-        (Some(checks::MAINTAINABILITY), None, None) => (
+        (Some(checks::MAINTAINABILITY), None, None, None) => (
             checks::maintainability(&repo, revision)?,
             "Maintainability",
             "The maintainability assessment disagrees with Git evidence.",
         ),
-        (Some(checks::TESTING), None, None) => (
+        (Some(checks::TESTING), None, None, None) => (
             checks::testing(&repo, revision)?,
             "Assessment",
             "The assessment or report disagrees with Git evidence.",
         ),
-        (Some(delivery::CRITERION), None, evidence) => {
+        (Some(delivery::CRITERION), None, evidence, None) => {
             let evidence = load_delivery_evidence(&repo, evidence)?;
             let declaration =
                 checks::testing(&repo, revision)?.data["result"]["status"] == "observed";
@@ -313,6 +329,11 @@ fn validate(
                 "The delivery assessment disagrees with Git or supplied delivery evidence.",
             )
         }
+        (Some(review::CRITERION), None, None, Some(claims)) => (
+            review::assess(&repo, revision, load_claims(&repo, claims)?)?,
+            "Review",
+            "The review disagrees with Git evidence or the supplied claims.",
+        ),
         _ => bail!("Unknown criterion or incompatible evidence options."),
     };
     let report = artifact
@@ -339,12 +360,31 @@ fn main() -> Result<()> {
             artifact,
             graph,
             delivery_evidence,
+            claims,
         } => validate(
             &repo,
             &artifact,
             graph.as_deref(),
             delivery_evidence.as_deref(),
+            claims.as_deref(),
         ),
+        Command::Review { repo, claims } => {
+            let repo = Repo::open(&repo)?;
+            let root = external(
+                &repo,
+                &env::temp_dir(),
+                "Choose a temporary directory outside the target worktree.",
+            )?;
+            let result = review::assess(&repo, &repo.head()?, load_claims(&repo, &claims)?)?;
+            let output = tempfile::Builder::new()
+                .prefix("manyeyes-review-")
+                .tempdir_in(root)?
+                .keep();
+            write_json(&output.join("review.json"), &result.data)?;
+            replace(&output.join("review.md"), &result.report)?;
+            println!("{}\nArtifacts saved to {}", result.report, output.display());
+            Ok(())
+        }
         Command::SetupTool {
             repo,
             plan,
@@ -363,4 +403,13 @@ fn main() -> Result<()> {
             Ok(())
         }
     }
+}
+
+fn load_claims(repo: &Repo, claims: &Path) -> Result<Value> {
+    let path = external(
+        repo,
+        claims,
+        "Supply review claims saved outside the target worktree.",
+    )?;
+    read_json(&path, LIMIT)
 }

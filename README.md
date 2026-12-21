@@ -196,6 +196,30 @@ invocation. Zero saves or inspects the checkpoint without starting
 assessment activities. Failed and pending activities can be retried
 from the checkpoint. Host tokens and model usage are outside this budget.
 
+## Review findings and check citations
+
+Run `manyeyes review --repo PATH --claims FILE` on a claim sheet stored
+outside the target. It uses a JSON object with `schemaVersion: 1` and a
+`claims` list. Each claim has an `id`, `title`, `action`, and separate
+`severity`, `confidence`, and `effort` fields of low, medium, or high.
+Set `status` to confirmed, suspected, recommendation, or unknown.
+Each `evidence` or `counterevidence` entry specifies a committed
+`path`, one-based `line`, and exact single-line `quote`.
+
+Use `dependsOn` for prerequisite claim IDs, `cause` for a common
+cause's claim ID, and `dissent` for reviewer disagreements. List
+premises and causes before the claims that depend on them. Evidence
+that no longer matches and unresolved premises withdraw confirmation.
+Matching counterevidence or recorded disagreement also prevents a
+confirmed verdict. The report groups symptoms after corroborating
+their common cause and retains each symptom's evidence and ratings.
+
+Run the review again against a later revision to reevaluate the same
+claim sheet. Verify a generated report with
+`manyeyes validate --repo PATH --artifact review.json --claims FILE`.
+The CLI verifies referenced text and the resulting report. The input
+reviewers remain responsible for the interpretation of that text.
+
 ## Verify locally
 
 `cargo test --locked` exercises the compiled CLI with Git fixtures, including a
