@@ -68,6 +68,21 @@ granting write access to additional temporary directories. This setup
 was verified with Codex CLI 0.177.4 on Linux. If it cannot run in your
 environment, use the installed CLI directly from the trusted session.
 
+## Apply standards and exceptions
+
+Name mandatory Markdown documents and explicitly authorized exceptions
+in your request. The CLI accepts repeated `--standard <external.md>` and
+`--exception <external.md>` options on the initial audit. Local Markdown
+and structured rules remain project evidence. A project exception can
+qualify a local rule. Only an explicitly authorized, current exception
+matching the component and rule may waive a mandatory standard.
+
+The harness explains applicability and contradictions using guidance.json
+and source citations. The CLI records provenance and excerpts. It samples
+up to eight supplied and eight committed Markdown documents, 64 KiB and
+24 eligible lines per document. Withheld lines and omissions indicate
+incomplete coverage. Changing supplied content requires a fresh assessment.
+
 ## Approve graph collection in the same audit
 
 For a fresh graph, start the audit in the trusted terminal outside the

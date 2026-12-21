@@ -30,6 +30,8 @@ impl Input {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Settings {
     #[serde(default)]
+    pub guidance: Vec<crate::policy::Document>,
+    #[serde(default)]
     pub skip_root_npm: bool,
     pub focus: Focus,
     pub graph: Option<Input>,

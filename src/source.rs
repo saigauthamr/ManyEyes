@@ -36,7 +36,7 @@ fn criteria(focus: Focus) -> &'static str {
     }
 }
 
-fn allowed(path: &str) -> bool {
+pub(crate) fn allowed(path: &str) -> bool {
     local_path(path)
         && path.len() <= 240
         && !excluded(path)
@@ -77,7 +77,7 @@ fn allowed(path: &str) -> bool {
         })
 }
 
-fn restricted(body: &str) -> bool {
+pub(crate) fn restricted(body: &str) -> bool {
     let lower = body.to_ascii_lowercase();
     body.chars().any(|c| {
         c.is_control() && !matches!(c, '\t' | '\r' | '\n')

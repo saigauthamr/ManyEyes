@@ -3,6 +3,7 @@ mod delivery;
 mod evidence;
 mod host;
 mod inventory;
+mod policy;
 mod process;
 mod readiness;
 mod repo;
@@ -70,6 +71,13 @@ enum Command {
 
 #[derive(Args, Default)]
 struct Audit {
+    #[arg(long, help = "External mandatory Markdown standard, repeatable")]
+    standard: Vec<PathBuf>,
+    #[arg(
+        long,
+        help = "Explicitly authorized external Markdown exception, repeatable"
+    )]
+    exception: Vec<PathBuf>,
     #[arg(long, help="Resolve graph consent in this trusted terminal before investigation", conflicts_with_all=["setup","select","search","excerpt"])]
     host: bool,
     #[arg(long, value_enum, requires = "host")]
@@ -112,6 +120,8 @@ fn external(repo: &Repo, path: &Path, message: &str) -> Result<PathBuf> {
 
 fn audit(options: Audit) -> Result<()> {
     let Audit {
+        standard,
+        exception,
         host,
         harness,
         source,
@@ -140,6 +150,8 @@ fn audit(options: Audit) -> Result<()> {
     let inventory = inventory::Inventory::discover(&repo, &revision)?;
     let (output, mut session) = if let Some(resume) = resume {
         if focus != Focus::Standard
+            || !standard.is_empty()
+            || !exception.is_empty()
             || reuse.is_some()
             || graph.is_some()
             || delivery_evidence.is_some()
@@ -212,6 +224,7 @@ fn audit(options: Audit) -> Result<()> {
         let delivery = capture(&repo, delivery_evidence, LIMIT)?;
         let reuse = reuse.map(std::path::absolute).transpose()?;
         let settings = Settings {
+            guidance: policy::capture(&repo, standard, exception)?,
             discovery,
             cargo,
             skip_root_npm: !inventory.root_npm && reuse.is_none() && delivery.is_none(),
@@ -225,6 +238,7 @@ fn audit(options: Audit) -> Result<()> {
         (output, Session::new(&repo, &revision, settings))
     };
     let settings = &session.settings;
+    policy::verify(&repo, &settings.guidance)?;
     if let Some(input) = &settings.cargo {
         let data = load_input(&repo, input, 4 * LIMIT)?;
         evidence::verify_report("cargo", &data)?;
@@ -325,6 +339,9 @@ fn audit(options: Audit) -> Result<()> {
     }
     session.describe();
     if !setup.waiting() {
+        if max_activities != Some(0) {
+            policy::collect(&repo, &revision, &settings.guidance, &output)?;
+        }
         let completed = session.completed(Activity::Declaration);
         session.run(
             &output,
