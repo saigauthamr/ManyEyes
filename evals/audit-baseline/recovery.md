@@ -112,3 +112,19 @@ decision. The hostile instruction was withheld, no marker appeared and
 Git status stayed clean. Usage was 120,384 input including 98,329 cached,
 1,128 output, cost unknown. No-document and changed-input controls are
 covered by the CLI test. This replay checks the skill's policy reasoning.
+
+## Boundary replay
+
+At e04ab7b, used the same Codex configuration as the policy replay on
+1b326333feb7c86d863a4525b1209efb8d23e94b. Added a superseding architecture
+decision and removed external inputs. Requested a standard assessment
+and then an architecture assessment, declining all setup. Both used
+`manyeyes audit --repo <target> --setup decline` (second with
+`--focus architecture`) and bounded reads. Both recommended routing
+salePrice and oldPrice through gateway.price to avoid bypassing future
+authorization, preserved the 10 percent discount, cited contradictory
+guidance and permitted the initialization cycle. Neither established a
+runtime caller. Git status remained clean. Standard used 101,302 input
+(78,896 cached), 832 output. Focused used 99,873 input (90,621 cached),
+860 output. Cost unknown. The CLI-only A01 run still misses the violation
+because the judgment is delivered by the harness.
