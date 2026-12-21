@@ -156,6 +156,101 @@ fn preserves_unknown_and_refuses_repository_output() {
 }
 
 #[test]
+fn resumes_after_budget_pause_without_rewriting_completed_artifacts() {
+    let fixture = Fixture::new(json!({"scripts":{"test":"touch executed"}}));
+    let before = fixture.git(&["status", "--porcelain"]);
+    let first = fixture.run(&["audit", "--focus", "testing", "--max-activities", "1"]);
+    assert!(stdout(&first).contains("Paused at the activity budget"));
+    let directory = artifacts(&first);
+    let artifact = directory.join("assessment.json");
+    let stamp = fs::metadata(&artifact).unwrap().modified().unwrap();
+    assert!(!directory.join("delivery.json").exists());
+    let resume = ["audit", "--resume", directory.to_str().unwrap()];
+    let next = fixture.run(&resume);
+    assert_eq!(artifacts(&next), directory);
+    assert!(stdout(&next).contains("Reused completed Declaration activity."));
+    assert!(stdout(&next).contains("Delivery · complete"));
+    assert!(directory.join("delivery.json").exists());
+    assert_eq!(fs::metadata(&artifact).unwrap().modified().unwrap(), stamp);
+    assert_eq!(fixture.git(&["status", "--porcelain"]), before);
+    assert!(!fixture.repo.join("executed").exists());
+    fixture.commit();
+    assert!(stderr(&fixture.run(&resume)).contains("setup decisions are stale"));
+}
+
+#[test]
+fn resumes_from_setup_and_keeps_declined_tools_excluded() {
+    let fixture = Fixture::new(json!({}));
+    fixture.put("tsconfig.json", "{}");
+    fixture.commit();
+    let first = fixture.run(&["audit", "--setup", "pause"]);
+    assert!(stdout(&first).contains("Paused before assessment"));
+    let directory = artifacts(&first);
+    let path = directory.to_str().unwrap();
+    let reduced = fixture.run(&[
+        "audit",
+        "--resume",
+        path,
+        "--setup",
+        "decline",
+        "--max-activities",
+        "1",
+    ]);
+    assert!(stdout(&reduced).contains("coverage is reduced"));
+    assert_eq!(artifacts(&reduced), directory);
+    let continued = fixture.run(&["audit", "--resume", path]);
+    assert!(stdout(&continued).contains("coverage is reduced"));
+    assert!(stdout(&continued).contains("Reused completed Maintainability activity"));
+    assert_eq!(read(&directory.join("setup.json"))["choice"], "decline");
+    assert!(
+        stderr(&fixture.run(&["audit", "--resume", path, "--setup", "approve"]))
+            .contains("saved setup choice")
+    );
+}
+
+#[test]
+fn resumes_failed_activities_and_rejects_changed_external_inputs() {
+    let fixture = Fixture::new(json!({"scripts":{"test":"node --test"}}));
+    let evidence = fixture.scratch.path().join("hosted.json");
+    fs::write(
+        &evidence,
+        json!({"schemaVersion":1,"revision":fixture.git(&["rev-parse","HEAD"]),"observations":[]})
+            .to_string(),
+    )
+    .unwrap();
+    let paused = fixture.run(&[
+        "audit",
+        "--max-activities",
+        "1",
+        "--delivery-evidence",
+        evidence.to_str().unwrap(),
+    ]);
+    let directory = artifacts(&paused);
+    fs::write(&evidence, "{}").unwrap();
+    assert!(
+        stderr(&fixture.run(&["audit", "--resume", directory.to_str().unwrap()]))
+            .contains("Saved evidence changed")
+    );
+
+    fixture.put("manyeyes.maintainability.json", "{}");
+    fixture.commit();
+    let failed = fixture.run(&["audit", "--focus", "maintainability"]);
+    assert!(!failed.status.success());
+    let error = stderr(&failed);
+    let checkpoint = error
+        .lines()
+        .next()
+        .unwrap()
+        .split("Resume from ")
+        .nth(1)
+        .unwrap();
+    let data = read(&Path::new(checkpoint).join("session.json"));
+    assert_eq!(data["progress"][0]["status"], "failed");
+    let retry = fixture.run(&["audit", "--resume", checkpoint, "--max-activities", "0"]);
+    assert!(stdout(&retry).contains("Maintainability · failed"));
+}
+
+#[test]
 fn traces_delivery_checks_and_distinguishes_failed_jobs_from_merge_enforcement() {
     let fixture = Fixture::new(json!({"scripts":{"test":"touch executed"}}));
     fixture.put(".github/workflows/test.yml", "name: CI\non: [pull_request]\njobs:\n  blocking:\n    steps:\n      - run: npm test\n  ignored:\n    steps:\n      - run: npm run test\n        continue-on-error: true\n  expression:\n    continue-on-error: ${{ matrix.experimental }}\n    steps:\n      - run: npm test\n  nested:\n    steps:\n      - run: npm test\n        working-directory: frontend\n");

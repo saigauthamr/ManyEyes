@@ -175,6 +175,27 @@ outside the target through the system's temporary directory setting.
 If the harness cannot run the audit command, run the same
 installed `manyeyes audit --repo /absolute/path/to/repo` command directly.
 
+## Pause and resume
+
+Keep the output directory. It holds `session.json`, the setup choice,
+and completed assessment artifacts. Resume using that directory and the
+same repository:
+
+```bash
+manyeyes audit --repo /absolute/path/to/repo --resume /path/to/audit-directory
+```
+
+Add a setup choice when continuing a paused preflight. Saved approvals and
+refusals stay in effect for that revision. Resume does not grant network
+or execution access. A changed commit or changed graph or delivery input
+requires a new audit. ManyEyes checks completed artifact digests before
+reusing them.
+
+Use `--max-activities N` to stop after at most N new checks in one
+invocation. Zero saves or inspects the checkpoint without starting
+assessment activities. Failed and pending activities can be retried
+from the checkpoint. Host tokens and model usage are outside this budget.
+
 ## Verify locally
 
 `cargo test --locked` exercises the compiled CLI with Git fixtures, including a

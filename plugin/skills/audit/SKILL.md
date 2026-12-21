@@ -23,6 +23,9 @@ can use a user-supplied saved dependency graph.
    Pass `--delivery-evidence <path>` only when the user supplies hosted
    observations. Keep test declarations, observed failures, and merge
    enforcement distinct when relaying the report.
+   Pass `--resume <directory>` when the user asks to continue an audit
+   and provides its checkpoint directory. Use `--max-activities <number>`
+   only when the user asks for an activity limit.
    Stay in the trusted session. The CLI is the sole tool
    for inspecting the target. Do not run Git commands against it or check
    the remote. The assessment describes the local committed revision.

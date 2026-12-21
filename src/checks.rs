@@ -191,7 +191,10 @@ struct Rule<'a> {
 }
 
 pub fn load_graph(path: &Path, revision: &str) -> Result<Value> {
-    let saved = read_json(path, 4 * 1024 * 1024)?;
+    verify_graph(read_json(path, 4 * 1024 * 1024)?, revision)
+}
+
+pub fn verify_graph(saved: Value, revision: &str) -> Result<Value> {
     if saved["schemaVersion"] != 1
         || saved["revision"] != revision
         || saved["analyzer"] != "dependency-cruiser"

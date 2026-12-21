@@ -3,14 +3,15 @@ mod delivery;
 mod process;
 mod readiness;
 mod repo;
+mod session;
 mod tool;
 
 use anyhow::{Context, Result, bail};
-use checks::Assessment;
 use clap::{Args, Parser, Subcommand};
 use readiness::{Choice, Focus, Readiness, read_json, saved_evidence};
 use repo::{LIMIT, Repo, is_revision};
-use serde::Serialize;
+use serde_json::Value;
+use session::{Activity, Input, Session, Settings, replace};
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -69,19 +70,16 @@ struct Audit {
     graph: Option<PathBuf>,
     #[arg(long)]
     delivery_evidence: Option<PathBuf>,
+    #[arg(long)]
+    resume: Option<PathBuf>,
+    #[arg(long)]
+    max_activities: Option<usize>,
 }
 
-fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
+fn write_json(path: &Path, value: &impl serde::Serialize) -> Result<()> {
     let mut bytes = serde_json::to_vec_pretty(value)?;
     bytes.push(b'\n');
-    Ok(fs::write(path, bytes)?)
-}
-
-fn emit(output: &Path, result: Assessment) -> Result<()> {
-    write_json(&output.join(format!("{}.json", result.stem)), &result.data)?;
-    fs::write(output.join(result.report_name), &result.report)?;
-    println!("{}", result.report);
-    Ok(())
+    replace(path, bytes)
 }
 
 fn external(repo: &Repo, path: &Path, message: &str) -> Result<PathBuf> {
@@ -101,76 +99,155 @@ fn audit(options: Audit) -> Result<()> {
         select,
         graph,
         delivery_evidence,
+        resume,
+        max_activities,
     } = options;
     let repo = Repo::open(&repo)?;
-    if !focus.testing() && reuse.is_some() {
-        bail!("--reuse expects testing evidence. Use --graph for a saved dependency graph.");
-    }
-    if !focus.testing() && delivery_evidence.is_some() {
-        bail!("Use standard or testing scope for delivery evidence.");
-    }
-    if !matches!(focus, Focus::Standard | Focus::Architecture) && graph.is_some() {
-        bail!("Use standard or architecture scope for a graph.");
-    }
-    let output_root = external(
-        &repo,
-        &env::temp_dir(),
-        "Choose a temporary directory outside the target worktree.",
-    )?;
     let revision = repo.head()?;
-    let hosted = load_delivery_evidence(&repo, delivery_evidence.as_deref())?;
-    let graph = graph
-        .map(|path| {
-            let source = external(
-                &repo,
-                &path,
-                "Supply a graph saved outside the target worktree.",
-            )?;
-            checks::load_graph(&source, &revision)
-        })
+    let (output, mut session) = if let Some(resume) = resume {
+        if focus != Focus::Standard
+            || reuse.is_some()
+            || graph.is_some()
+            || delivery_evidence.is_some()
+        {
+            bail!("Resume uses saved scope and inputs. Start a new audit to change them.");
+        }
+        let output = external(
+            &repo,
+            &resume,
+            "Choose a checkpoint outside the target worktree.",
+        )?;
+        let mut session = Session::resume(&repo, &revision, &output)?;
+        session.verify_artifacts(&output)?;
+        if setup.is_some() || select.is_some() {
+            if !matches!(session.settings.setup, None | Some(Choice::Pause)) {
+                bail!("The saved setup choice is in effect. Start a new audit to change it.");
+            }
+            session.settings.setup = setup;
+            session.settings.select = select;
+        }
+        (output, session)
+    } else {
+        if !focus.testing() && (reuse.is_some() || delivery_evidence.is_some()) {
+            bail!("Use standard or testing scope for testing and delivery evidence.");
+        }
+        if !matches!(focus, Focus::Standard | Focus::Architecture) && graph.is_some() {
+            bail!("Use standard or architecture scope for a graph.");
+        }
+        let output_root = external(
+            &repo,
+            &env::temp_dir(),
+            "Choose a temporary directory outside the target worktree.",
+        )?;
+        let graph = capture(&repo, graph, 4 * LIMIT)?;
+        let delivery = capture(&repo, delivery_evidence, LIMIT)?;
+        let reuse = reuse.map(std::path::absolute).transpose()?;
+        let settings = Settings {
+            focus,
+            graph,
+            delivery,
+            reuse,
+            setup,
+            select,
+        };
+        let output = tempfile::Builder::new()
+            .prefix("manyeyes-")
+            .tempdir_in(output_root)?
+            .keep();
+        (output, Session::new(&repo, &revision, settings))
+    };
+    let settings = &session.settings;
+    let graph = settings
+        .graph
+        .as_ref()
+        .map(|input| load_input(&repo, input, 4 * LIMIT))
+        .transpose()?
+        .map(|graph| checks::verify_graph(graph, &revision))
         .transpose()?;
-    let testing = focus
-        .testing()
-        .then(|| checks::testing(&repo, &revision))
+    let hosted = settings
+        .delivery
+        .as_ref()
+        .map(|input| load_input(&repo, input, LIMIT))
         .transpose()?;
+    let mut testing = if settings.reuse.is_some() && session.has_work() {
+        Some(checks::testing(&repo, &revision)?)
+    } else {
+        None
+    };
     let evidence = saved_evidence(
-        reuse.as_deref(),
+        settings.reuse.as_deref(),
         &revision,
         testing.as_ref().map(|r| &r.data),
     );
-    let readiness = Readiness::new(&repo, &revision, focus, evidence, graph.is_some())?;
-    let setup = readiness.setup(setup, select.as_deref())?;
+    let mut declared = if session.completed(Activity::Declaration) {
+        Some(read_json(&output.join("assessment.json"), LIMIT)?["result"]["status"] == "observed")
+    } else {
+        None
+    };
+    let readiness = Readiness::new(&repo, &revision, settings.focus, evidence, graph.is_some())?;
+    let setup = readiness.setup(settings.setup, settings.select.as_deref())?;
     let coverage = readiness.report(&setup);
     println!("{coverage}");
-    let output = tempfile::Builder::new()
-        .prefix("manyeyes-")
-        .tempdir_in(output_root)?
-        .keep();
     write_json(&output.join("readiness.json"), &readiness)?;
     write_json(&output.join("setup.json"), &setup)?;
-    fs::write(output.join("coverage.md"), coverage)?;
+    replace(&output.join("coverage.md"), coverage)?;
+    session.save(&output)?;
+    session.describe();
     if !setup.waiting() {
-        if matches!(focus, Focus::Standard | Focus::Maintainability) {
-            emit(&output, checks::maintainability(&repo, &revision)?)?;
-        }
-        if let Some(graph) = graph {
-            emit(&output, checks::architecture(&repo, &revision, &graph)?)?;
-        }
-        if let Some(testing) = testing {
-            emit(
-                &output,
-                delivery::assess(
+        session.run(
+            &output,
+            max_activities.unwrap_or(usize::MAX),
+            |activity| match activity {
+                Activity::Maintainability => checks::maintainability(&repo, &revision),
+                Activity::Architecture => checks::architecture(
                     &repo,
                     &revision,
-                    testing.data["result"]["status"] == "observed",
+                    graph.as_ref().context("Missing saved graph")?,
+                ),
+                Activity::Delivery => delivery::assess(
+                    &repo,
+                    &revision,
+                    declared.context("Missing test declaration checkpoint")?,
                     hosted.as_ref(),
-                )?,
-            )?;
-            emit(&output, testing)?;
-        }
+                ),
+                Activity::Declaration => {
+                    let result = testing
+                        .take()
+                        .map_or_else(|| checks::testing(&repo, &revision), Ok)?;
+                    declared = Some(result.data["result"]["status"] == "observed");
+                    Ok(result)
+                }
+            },
+        )?;
+        session.describe();
     }
     println!("Artifacts saved to {}", output.display());
     Ok(())
+}
+
+fn capture(repo: &Repo, path: Option<PathBuf>, limit: usize) -> Result<Option<Input>> {
+    path.map(|path| {
+        let source = external(
+            repo,
+            &path,
+            "Supply evidence saved outside the target worktree.",
+        )?;
+        Input::capture(source, limit)
+    })
+    .transpose()
+}
+
+fn load_input(repo: &Repo, input: &Input, limit: usize) -> Result<Value> {
+    let path = external(
+        repo,
+        &input.path,
+        "Supply evidence saved outside the target worktree.",
+    )?;
+    let value = read_json(&path, limit)?;
+    if repo::hash(&serde_json::to_vec(&value)?) != input.fingerprint {
+        bail!("Saved evidence changed. Start a new audit to reassess it.");
+    }
+    Ok(value)
 }
 
 fn load_delivery_evidence(repo: &Repo, path: Option<&Path>) -> Result<Option<serde_json::Value>> {
