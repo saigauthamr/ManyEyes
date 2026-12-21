@@ -1,0 +1,139 @@
+#!/usr/bin/env node
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join, relative } from "node:path";
+import { isDeepStrictEqual, parseArgs } from "node:util";
+
+const criterion = "testing.npm.declaration";
+const revisionPattern = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+const gitEnvironment = {
+  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))),
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_NO_LAZY_FETCH: "1",
+  GIT_NO_REPLACE_OBJECTS: "1",
+  GIT_OPTIONAL_LOCKS: "0",
+  GIT_TERMINAL_PROMPT: "0",
+};
+
+function git(repo: string, ...args: string[]) {
+  return execFileSync("git", ["--no-pager", "-C", repo, ...args], {
+    encoding: "utf8",
+    env: gitEnvironment,
+    stdio: ["ignore", "pipe", "pipe"],
+    maxBuffer: 1024 * 1024,
+    timeout: 10_000,
+  });
+}
+
+function repositoryRoot(path: string) {
+  try {
+    return realpathSync(git(realpathSync(path), "rev-parse", "--show-toplevel").trimEnd());
+  } catch {
+    throw new Error("Choose a locally readable Git worktree. ManyEyes cannot inspect this path safely.");
+  }
+}
+
+function readDeclaration(root: string, revision: string) {
+  if (!revisionPattern.test(revision)) throw new Error("Expected a full Git commit ID.");
+  const entry = git(root, "ls-tree", revision, "--", "package.json").trimEnd();
+  if (!/^100(?:644|755) blob [a-f0-9]+\tpackage\.json$/.test(entry)) {
+    return { status: "unknown", reason: "No regular root package.json is recorded at this revision." };
+  }
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse(git(root, "cat-file", "blob", `${revision}:package.json`));
+  } catch {
+    return { status: "unknown", reason: "The committed root package.json could not be read as bounded JSON." };
+  }
+  const scripts = typeof manifest === "object" && manifest !== null && "scripts" in manifest
+    ? manifest.scripts
+    : undefined;
+  const test = typeof scripts === "object" && scripts !== null && Object.hasOwn(scripts, "test")
+    ? (scripts as Record<string, unknown>).test
+    : undefined;
+  if (typeof test !== "string" || !test.trim()) {
+    return { status: "unknown", reason: "The committed manifest has no non-empty scripts.test string." };
+  }
+  return { status: "observed", evidence: { path: "package.json", pointer: "/scripts/test" } };
+}
+
+function createAssessment(root: string, revision: string) {
+  return {
+    schemaVersion: 1,
+    revision,
+    scope: "Committed root npm manifest",
+    criterion,
+    result: readDeclaration(root, revision),
+  };
+}
+
+function render(assessment: ReturnType<typeof createAssessment>) {
+  const { revision, result, scope } = assessment;
+  const observation = result.evidence
+    ? "Observed a non-empty npm test declaration at `package.json#/scripts/test`."
+    : result.reason;
+  return [
+    "# ManyEyes assessment", "", `Revision \`${revision}\``, "", `Scope: ${scope}`,
+    "", `Criterion \`${criterion}\``, "", `**${result.status}**. ${observation}`,
+    "", "Test execution, enforcement and quality are unverified.", "",
+  ].join("\n");
+}
+
+function within(root: string, path: string) {
+  const fromRoot = relative(root, path);
+  return fromRoot === "" || (!isAbsolute(fromRoot) && fromRoot.split(/[\\/]/)[0] !== "..");
+}
+
+function main() {
+  const [command, ...args] = process.argv.slice(2);
+  if (command === "--help" || command === undefined) {
+    console.log("manyeyes audit --repo PATH\nmanyeyes validate --repo PATH --artifact PATH");
+    return;
+  }
+  const { values } = parseArgs({
+    args,
+    options: { repo: { type: "string" }, artifact: { type: "string" } },
+  });
+  if (!values.repo) throw new Error("Specify the target with --repo PATH.");
+  const root = repositoryRoot(values.repo);
+  if (command === "audit" && values.artifact === undefined) {
+    const outputRoot = realpathSync(tmpdir());
+    if (within(root, outputRoot)) throw new Error("Choose a temporary directory outside the target worktree.");
+    console.log("Reading the committed root npm manifest. Project commands stay disabled.");
+    const revision = git(root, "rev-parse", "--verify", "HEAD^{commit}").trim();
+    const assessment = createAssessment(root, revision);
+    const output = mkdtempSync(join(outputRoot, "manyeyes-"));
+    const report = render(assessment);
+    writeFileSync(join(output, "assessment.json"), JSON.stringify(assessment, null, 2) + "\n");
+    writeFileSync(join(output, "report.md"), report);
+    console.log(report);
+    console.log(`Artifacts saved to ${output}`);
+    return;
+  }
+  if (command === "validate" && values.artifact) {
+    const artifact = realpathSync(values.artifact);
+    if (within(root, artifact)) throw new Error("Expected an assessment artifact outside the target worktree.");
+    const given: unknown = JSON.parse(readFileSync(artifact, "utf8"));
+    if (typeof given !== "object" || given === null || !("revision" in given)
+      || typeof given.revision !== "string") {
+      throw new Error("Expected a versioned assessment with a Git revision.");
+    }
+    const expected = createAssessment(root, given.revision);
+    if (!isDeepStrictEqual(given, expected)
+      || readFileSync(join(dirname(artifact), "report.md"), "utf8") !== render(expected)) {
+      throw new Error("The assessment or report disagrees with Git evidence.");
+    }
+    console.log("Assessment evidence and Markdown report verified.");
+    return;
+  }
+  throw new Error("Run manyeyes --help for supported commands.");
+}
+
+try {
+  main();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "Unexpected assessment failure.");
+  process.exitCode = 1;
+}
