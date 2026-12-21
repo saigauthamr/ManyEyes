@@ -6,6 +6,7 @@ mod readiness;
 mod repo;
 mod review;
 mod session;
+mod source;
 mod tool;
 
 use anyhow::{Context, Result, bail};
@@ -67,6 +68,8 @@ enum Command {
 
 #[derive(Args)]
 struct Audit {
+    #[command(flatten)]
+    source: source::Request,
     #[arg(long)]
     repo: PathBuf,
     #[arg(long, value_enum, default_value = "standard")]
@@ -103,6 +106,7 @@ fn external(repo: &Repo, path: &Path, message: &str) -> Result<PathBuf> {
 
 fn audit(options: Audit) -> Result<()> {
     let Audit {
+        source,
         repo,
         focus,
         reuse,
@@ -113,6 +117,13 @@ fn audit(options: Audit) -> Result<()> {
         resume,
         max_activities,
     } = options;
+    if source.active()
+        && (resume.is_none() || setup.is_some() || select.is_some() || max_activities.is_some())
+    {
+        bail!(
+            "Use --resume with a completed preflight before reading source. Record setup decisions separately."
+        );
+    }
     let repo = Repo::open(&repo)?;
     let revision = repo.head()?;
     let inventory = inventory::Inventory::discover(&repo, &revision)?;
@@ -206,6 +217,14 @@ fn audit(options: Audit) -> Result<()> {
         inventory,
     )?;
     let setup = readiness.setup(settings.setup, settings.select.as_deref())?;
+    if source.active() {
+        if setup.waiting() {
+            bail!(
+                "Source evidence unknown. Resolve the pending preflight choice before investigation."
+            );
+        }
+        return source.collect(&repo, &revision, settings.focus, &output);
+    }
     let coverage = readiness.report(&setup);
     println!("{coverage}");
     write_json(&output.join("readiness.json"), &readiness)?;
