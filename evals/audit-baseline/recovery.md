@@ -73,3 +73,23 @@ cached, 929 output and unknown monetary cost. The offline test repeats
 the behavior with a different function form and checks testing focus,
 path and link denials, synthetic secrets, instruction text, stale commits
 and pending consent. This is one harness sample with synthetic source.
+
+## Host graph replay
+
+At d105b45 on Linux with Node 24.22.3, Bubblewrap and Codex CLI 0.177.4,
+run the [host journey](../../README.md#approve-graph-collection-in-the-same-audit)
+with `--focus architecture` against A01 target 4 at d4b752fc5ff430773b301adc29b95803de961357.
+One approval (all four grants) installed dependency-cruiser 18.9.1 and
+TypeScript 5.9.3. The initial JS-only recipe had left unresolved imports
+and paused. The typed probe and collection succeeded with the new lock.
+The audit corroborated web/src/api.ts:1 and web/src/view.ts:1 importing
+web/src/store.ts. Codex resumed the same directory and used source excerpts
+to identify the design conflict at docs/design.md:1. Git status stayed
+clean. The live run was limited to 130 seconds. Currency cost unknown.
+
+Using the same private TMPDIR, `manyeyes audit --repo <target> --focus architecture --setup decline`
+in the network-disabled Codex sandbox reused the graph and reproduced
+both edges. The remaining decline applied to Cargo metadata. Separate
+offline cases cover missing grants, preserved refusal, revised commits,
+partial evidence and simulated npm integrity failure. The trusted host
+and session are prerequisites. The tests do not establish portability.
