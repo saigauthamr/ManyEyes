@@ -49,7 +49,8 @@ the location Codex scans. Both harnesses use the same skill and CLI.
 Keep the target outside the session and any other writable roots.
 
 ```bash
-mkdir -p .agents/skills/audit reports
+mkdir -p .agents/skills/audit
+mkdir -m 700 reports
 cp "$manyeyes_source/plugin/skills/audit/SKILL.md" .agents/skills/audit/
 TMPDIR="$PWD/reports" \
   codex exec --ignore-user-config --ignore-rules --ephemeral --skip-git-repo-check \
@@ -75,14 +76,21 @@ be a locally readable Git worktree with a committed revision.
 
 Every audit prints its readiness summary first and saves it in
 `readiness.json`. The standard mode checks the test declaration and flags
-dependency graph coverage for repositories with a committed root TypeScript
-configuration. A focused testing audit can recheck and reuse an earlier
+dependency graph coverage for repositories with a committed TypeScript
+configuration, including nested packages. Cargo workspace metadata and
+graph gaps appear together. A focused testing audit can recheck and reuse an earlier
 assessment:
 
 ```bash
 manyeyes audit \
   --repo /absolute/path/to/repo --focus testing --reuse /path/to/assessment.json
 ```
+
+On Unix, set `TMPDIR` to a private session directory owned by you (mode
+0700) to reuse indexed npm declarations automatically. A shared temporary
+directory disables discovery. Keep the index and reports together. See
+[evidence provenance](docs/adr/0002-session-evidence.md) for the trust model.
+Other explicit assessments are rechecked against Git.
 
 Reuse requires the same committed revision, scope, schema, criterion and
 Git evidence. A later commit makes a saved assessment stale for this

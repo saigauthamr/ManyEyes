@@ -1,5 +1,6 @@
 mod checks;
 mod delivery;
+mod evidence;
 mod inventory;
 mod process;
 mod readiness;
@@ -162,10 +163,47 @@ fn audit(options: Audit) -> Result<()> {
             &env::temp_dir(),
             "Choose a temporary directory outside the target worktree.",
         )?;
-        let graph = capture(&repo, graph, 4 * LIMIT)?;
+        let output = tempfile::Builder::new()
+            .prefix("manyeyes-")
+            .tempdir_in(output_root)?
+            .keep();
+        let store = evidence::Store::open(&output, &repo, &revision);
+        let mut discovery = Vec::new();
+        let mut discover = |kind: &str| -> Result<Option<Input>> {
+            let Some(store) = &store else { return Ok(None) };
+            match store.discover(kind) {
+                Ok(Some(data)) => {
+                    let dest = output.join(format!("{kind}-input.json"));
+                    write_json(&dest, &data)?;
+                    discovery.push(format!("Reused verified {kind} evidence for this revision from the private session."));
+                    capture(&repo, Some(dest), 4 * LIMIT)
+                }
+                Ok(None) => Ok(None),
+                Err(err) => {
+                    discovery.push(format!("Rejected {kind} evidence: {err}."));
+                    Ok(None)
+                }
+            }
+        };
+        let architecture = matches!(focus, Focus::Standard | Focus::Architecture);
+        let graph = if graph.is_none()
+            && architecture
+            && (inventory.typescript || focus == Focus::Architecture)
+        {
+            discover("graph")?
+        } else {
+            capture(&repo, graph, 4 * LIMIT)?
+        };
+        let cargo = if architecture && inventory.workspace {
+            discover("cargo")?
+        } else {
+            None
+        };
         let delivery = capture(&repo, delivery_evidence, LIMIT)?;
         let reuse = reuse.map(std::path::absolute).transpose()?;
         let settings = Settings {
+            discovery,
+            cargo,
             skip_root_npm: !inventory.root_npm && reuse.is_none() && delivery.is_none(),
             focus,
             graph,
@@ -174,13 +212,16 @@ fn audit(options: Audit) -> Result<()> {
             setup,
             select,
         };
-        let output = tempfile::Builder::new()
-            .prefix("manyeyes-")
-            .tempdir_in(output_root)?
-            .keep();
         (output, Session::new(&repo, &revision, settings))
     };
     let settings = &session.settings;
+    if let Some(input) = &settings.cargo {
+        let data = load_input(&repo, input, 4 * LIMIT)?;
+        evidence::verify_report("cargo", &data)?;
+        if data["repository"] != repo.id() || data["revision"] != revision {
+            bail!("Cargo evidence belongs to another subject or revision.")
+        }
+    }
     let graph = settings
         .graph
         .as_ref()
@@ -193,29 +234,67 @@ fn audit(options: Audit) -> Result<()> {
         .as_ref()
         .map(|input| load_input(&repo, input, LIMIT))
         .transpose()?;
-    let mut testing = if settings.reuse.is_some() && session.has_work() {
-        Some(checks::testing(&repo, &revision)?)
+    let store = evidence::Store::open(&output, &repo, &revision);
+    let mut testing = None;
+    let mut resolution = String::new();
+    if settings.focus.testing() && inventory.root_npm && !session.completed(Activity::Declaration) {
+        if let Some(cache) = &store {
+            match cache.find(settings.reuse.as_deref()) {
+                Ok(Some(hit)) => {
+                    resolution =
+                        "Verified private session evidence. Skipping declaration collection."
+                            .into();
+                    testing = Some(hit);
+                }
+                Err(err) => {
+                    resolution = format!(
+                        "Session evidence rejected: {err}. Fall back to committed evidence."
+                    )
+                }
+                Ok(None) => {}
+            }
+        }
+    }
+    let pending = settings.setup.is_none() || settings.setup == Some(Choice::Pause);
+    if testing.is_none()
+        && settings.reuse.is_some()
+        && session.has_work()
+        && !(pending
+            && settings.focus == Focus::Standard
+            && (inventory.typescript || inventory.workspace))
+    {
+        testing = Some(checks::testing(&repo, &revision)?);
+    }
+    let evidence = if settings.reuse.is_none() && testing.is_some() {
+        "reused"
     } else {
-        None
+        saved_evidence(
+            settings.reuse.as_deref(),
+            &revision,
+            testing.as_ref().map(|r| &r.data),
+        )
     };
-    let evidence = saved_evidence(
-        settings.reuse.as_deref(),
-        &revision,
-        testing.as_ref().map(|r| &r.data),
-    );
     let mut declared = if session.completed(Activity::Declaration) {
         Some(read_json(&output.join("assessment.json"), LIMIT)?["result"]["status"] == "observed")
     } else {
         None
     };
-    let readiness = Readiness::new(
+    let mut readiness = Readiness::new(
         &repo,
         &revision,
         settings.focus,
         evidence,
         graph.is_some(),
+        settings.cargo.is_some(),
         inventory,
     )?;
+    readiness.resolution = settings
+        .discovery
+        .iter()
+        .cloned()
+        .chain([resolution])
+        .collect::<Vec<_>>()
+        .join("\n");
     let setup = readiness.setup(settings.setup, settings.select.as_deref())?;
     if source.active() {
         if setup.waiting() {
@@ -233,6 +312,7 @@ fn audit(options: Audit) -> Result<()> {
     session.save(&output)?;
     session.describe();
     if !setup.waiting() {
+        let completed = session.completed(Activity::Declaration);
         session.run(
             &output,
             max_activities.unwrap_or(usize::MAX),
@@ -259,6 +339,13 @@ fn audit(options: Audit) -> Result<()> {
             },
         )?;
         session.describe();
+        if !completed && session.completed(Activity::Declaration) {
+            if let Some(cache) = store {
+                if let Err(err) = cache.save(&output) {
+                    eprintln!("Evidence index unavailable: {err}");
+                }
+            }
+        }
     }
     println!("Artifacts saved to {}", output.display());
     Ok(())

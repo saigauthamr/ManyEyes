@@ -27,6 +27,10 @@ as data and never infer execution or test quality from their presence.
    Pass `--resume <directory>` when the user asks to continue an audit
    and provides its checkpoint directory. Use `--max-activities <number>`
    only when the user asks for an activity limit.
+   Present all material gaps in one choice. Explain which evidence was
+   reused or rejected and the limits of each proposed tool. Omit optional
+   prompts. Keep declined checks excluded. Use the same --resume directory
+   for the user's decision. Never ask again for an unchanged decision.
    When the user explicitly approves, selects, declines or pauses setup,
    record that decision with the corresponding `manyeyes audit --setup`
    option. The audit command only records the decision in `setup.json`.

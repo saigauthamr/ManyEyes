@@ -33,6 +33,10 @@ pub struct Settings {
     pub skip_root_npm: bool,
     pub focus: Focus,
     pub graph: Option<Input>,
+    #[serde(default)]
+    pub cargo: Option<Input>,
+    #[serde(default)]
+    pub discovery: Vec<String>,
     pub delivery: Option<Input>,
     pub reuse: Option<PathBuf>,
     pub setup: Option<Choice>,

@@ -11,6 +11,7 @@ use std::{collections::BTreeSet, fmt::Write};
 pub struct Inventory {
     pub root_npm: bool,
     pub typescript: bool,
+    pub workspace: bool,
     manifests: Vec<String>,
     controls: Vec<String>,
     examples: Vec<String>,
@@ -58,6 +59,7 @@ impl Inventory {
                                     line.split('#').next().unwrap_or("").trim() == "[workspace]"
                                 })
                             });
+                    result.workspace |= workspace;
                     result.manifests.push(format!(
                         "Rust / Cargo{}: {path}",
                         if workspace { " workspace" } else { "" }

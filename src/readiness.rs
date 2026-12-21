@@ -44,6 +44,7 @@ pub struct Capability {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Readiness<'a> {
+    pub resolution: String,
     inventory: Inventory,
     schema_version: u32,
     repository: String,
@@ -159,6 +160,7 @@ impl<'a> Readiness<'a> {
         focus: Focus,
         evidence: &'static str,
         has_graph: bool,
+        has_cargo: bool,
         inventory: Inventory,
     ) -> Result<Self> {
         let mut capabilities = Vec::new();
@@ -204,7 +206,14 @@ impl<'a> Readiness<'a> {
                 detail,
             });
         }
+        if inventory.workspace && matches!(focus, Focus::Standard | Focus::Architecture) {
+            capabilities.push(Capability {
+                id:"cargo-metadata", requirement:"recommended", resolution:if has_cargo {"alternative"} else {"missing"},
+                detail:if has_cargo {"Saved Cargo metadata identifies workspace members and crate targets. It does not establish execution."} else {"Resolve Cargo workspace membership and crate targets. Without metadata only path candidates are known. Use a trusted Cargo metadata report. Fresh metadata would require isolated offline Cargo execution, no builds, network or installation. Time and temporary disk use unknown. Output stays in the external session. Collection remains pending until a report is supplied."}
+            });
+        }
         Ok(Self {
+            resolution: String::new(),
             inventory,
             schema_version: 1,
             repository: repo.id(),
@@ -220,7 +229,8 @@ impl<'a> Readiness<'a> {
             .capabilities
             .iter()
             .filter(|item| {
-                item.id == "dependency-graph" && matches!(item.resolution, "missing" | "detected")
+                matches!(item.id, "dependency-graph" | "cargo-metadata")
+                    && matches!(item.resolution, "missing" | "detected")
             })
             .map(|item| item.id)
             .collect();
@@ -284,6 +294,9 @@ impl<'a> Readiness<'a> {
             self.revision
         );
         out.push_str(&self.inventory.plan(self.focus));
+        if !self.resolution.is_empty() {
+            let _ = writeln!(out, "{}", self.resolution);
+        }
         if self.focus.testing() && self.inventory.root_npm {
             let message = match self.saved_testing_evidence {
                 "stale" => "Saved testing evidence is from a different committed revision.",
@@ -306,7 +319,22 @@ impl<'a> Readiness<'a> {
             );
         }
         if !setup.offered.is_empty() {
-            out.push_str("\n## Dependency graph setup\n\nPlanning uses local Git metadata. Installing dependency-cruiser may download pinned packages from the npm registry and write them to an isolated cache outside the audited repository. npm receives package requests and ordinary connection metadata. Source analysis stays local. There is no tool license fee. Download and verification take time and disk space. Installing packages, network access and executing an analyzer require separate grants. No setup is performed by this command.\n\nChoose one action for all listed gaps:\n\n- Approve all with `--setup approve`.\n- Choose specific capabilities with `--setup select --select dependency-graph`.\n- Continue with reduced coverage using `--setup decline`.\n- Save readiness and pause with `--setup pause`.\n\n");
+            if setup.offered.contains(&"dependency-graph") {
+                out.push_str("\n## Dependency graph setup\n\nThe private session cache stores dependency-cruiser 18.9.1. npm receives pinned package requests and connection metadata. Analysis stays local. No license fee. Time and disk requirements unknown. Installation, network, analyzer execution and source analysis require separate grants.\n");
+            }
+            if setup.waiting() {
+                let _ = writeln!(
+                    out,
+                    "\nChoose one action for all listed gaps: approve all (--setup approve), select by ID (--setup select --select {}), decline others (--setup decline), or pause (--setup pause). No setup runs before consent.",
+                    setup.offered[0]
+                );
+            } else {
+                let _ = writeln!(
+                    out,
+                    "Approved: {:?}. Declined: {:?}.",
+                    setup.approved, setup.declined
+                );
+            }
             let message = match setup.choice {
                 "approve" => {
                     "Approved capabilities are pending verification. Approval does not establish coverage."
@@ -315,7 +343,7 @@ impl<'a> Readiness<'a> {
                     "Selected capabilities are pending verification. Other offered checks are excluded."
                 }
                 "decline" => {
-                    "Setup declined. Dependency graph findings are excluded and architectural coverage is reduced."
+                    "Setup declined. Checks requiring the declined capabilities are excluded and architectural coverage is reduced."
                 }
                 "pause" => "Paused before assessment. No approval or refusal has been inferred.",
                 _ => "Waiting for your choice before assessment.",

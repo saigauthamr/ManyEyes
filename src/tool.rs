@@ -13,7 +13,7 @@ use std::{
 
 const MANIFEST: &[u8] = include_bytes!("../tooling/dependency-cruiser/package.json");
 const LOCK: &[u8] = include_bytes!("../tooling/dependency-cruiser/lock.json");
-const VERSION: &str = "18.9.1";
+pub const VERSION: &str = "18.9.1";
 
 fn sanitized(cmd: &mut Command) {
     for (key, _) in env::vars_os() {

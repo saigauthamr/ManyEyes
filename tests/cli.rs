@@ -529,6 +529,129 @@ fn rechecks_current_stale_and_incompatible_assessments() {
 }
 
 #[test]
+#[cfg(unix)]
+fn private_evidence_reuse_rejects_independent_provenance_changes() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new(json!({"scripts":{"test":"node --test"}}));
+    fs::set_permissions(f.scratch.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let initial = artifacts(&f.run(&["audit"]));
+    let next = f.run(&["audit"]);
+    assert!(stdout(&next).contains("Skipping declaration collection"));
+    assert_eq!(
+        read(&initial.join("assessment.json")),
+        read(&artifacts(&next).join("assessment.json"))
+    );
+    let index = fs::read_dir(f.scratch.path())
+        .unwrap()
+        .flatten()
+        .find(|f| f.file_name().to_string_lossy().starts_with(".manyeyes-"))
+        .unwrap()
+        .path();
+    for field in ["scope", "revision", "configuration", "producer"] {
+        let mut wrong = read(&index);
+        wrong[field] = json!("changed");
+        fs::write(&index, wrong.to_string()).unwrap();
+        let audit = f.run(&["audit"]);
+        assert!(stdout(&audit).contains(&format!("Saved {field} differs")));
+        assert!(!stdout(&audit).contains("Skipping declaration collection"));
+    }
+    fs::set_permissions(f.scratch.path(), fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(!stdout(&f.run(&["audit"])).contains("Skipping declaration collection"));
+}
+
+#[test]
+#[cfg(unix)]
+fn discovers_scoped_cargo_and_graph_reports_before_offering_setup() {
+    use sha2::{Digest, Sha256};
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new(json!({}));
+    fs::set_permissions(f.scratch.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    f.put("Cargo.toml", "[workspace]\nmembers=['core']");
+    f.put("core/Cargo.toml", "[package]\nname='core'\nversion='0.1.0'");
+    f.put("core/src/lib.rs", "pub fn call() {}");
+    f.put("tsconfig.json", "{}");
+    f.put("main.ts", "import './lib';");
+    f.put("lib.ts", "export {};");
+    f.commit();
+    let first = artifacts(&f.run(&["audit"]));
+    let plan = read(&first.join("readiness.json"));
+    let id = plan["repository"].as_str().unwrap();
+    let path = |kind: &str| f.scratch.path().join(format!(".manyeyes-{id}-{kind}.json"));
+    for (kind, producer, version, config, field, data) in [
+        (
+            "cargo",
+            "cargo",
+            "1.99.0",
+            "metadata --offline --no-deps --format-version 1",
+            "metadata",
+            json!({"workspace_members":["core"],"packages":[{"id":"core","targets":[{"name":"core"}]}]}),
+        ),
+        (
+            "graph",
+            "dependency-cruiser",
+            "18.9.1",
+            "--no-config",
+            "graph",
+            json!({"modules":[{"source":"main.ts","dependencies":[{"resolved":"lib.ts"}]},{"source":"lib.ts","dependencies":[]}]}),
+        ),
+    ] {
+        let digest = format!("{:x}", Sha256::digest(serde_json::to_vec(&data).unwrap()));
+        let mut record = json!({"schemaVersion":1,"scope":"committed workspace","repository":id,"revision":plan["revision"],"analyzer":producer,"configuration":config,"version":version,"digest":digest,"coverage":"complete"});
+        record[field] = data;
+        fs::write(path(kind), record.to_string()).unwrap();
+    }
+    let cached = f.run(&["audit"]);
+    assert!(stdout(&cached).contains("Reused verified cargo"));
+    assert!(stdout(&cached).contains("Reused verified graph"));
+    assert!(artifacts(&cached).join("architecture.json").exists());
+    assert!(!stdout(&cached).contains("Choose one action"));
+    let mut graph = read(&path("graph"));
+    graph["coverage"] = json!("partial");
+    fs::write(path("graph"), graph.to_string()).unwrap();
+    let partial = f.run(&["audit"]);
+    assert!(stdout(&partial).contains("Partial evidence"));
+    assert_eq!(
+        read(&artifacts(&partial).join("setup.json"))["offered"],
+        json!(["dependency-graph"])
+    );
+}
+
+#[test]
+fn mixed_preflight_preserves_one_selection_and_refusal() {
+    let f = Fixture::new(json!({"scripts":{"test":"touch EXECUTED"}}));
+    f.put("Cargo.toml", "[workspace]\nmembers=[]");
+    f.put("web/tsconfig.json", "{}");
+    f.commit();
+    let first = f.run(&["audit"]);
+    let dir = artifacts(&first);
+    assert_eq!(
+        read(&dir.join("setup.json"))["offered"],
+        json!(["dependency-graph", "cargo-metadata"])
+    );
+    assert_eq!(stdout(&first).matches("Choose one action").count(), 1);
+    assert!(!dir.join("assessment.json").exists());
+    let path = dir.to_str().unwrap();
+    let selected = f.run(&[
+        "audit",
+        "--resume",
+        path,
+        "--setup",
+        "select",
+        "--select",
+        "dependency-graph",
+    ]);
+    assert!(selected.status.success());
+    let saved = read(&dir.join("setup.json"));
+    assert_eq!(saved["approved"], json!(["dependency-graph"]));
+    assert_eq!(saved["declined"], json!(["cargo-metadata"]));
+    let later = f.run(&["audit", "--resume", path]);
+    assert!(later.status.success());
+    assert!(!stdout(&later).contains("Choose one action"));
+    assert_eq!(read(&dir.join("setup.json")), saved);
+    assert!(!f.repo.join("EXECUTED").exists());
+}
+
+#[test]
 fn offers_setup_only_for_material_gaps_and_preserves_choices() {
     let fixture = Fixture::new(json!({}));
     fixture.put("tsconfig.json", "{}");
