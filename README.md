@@ -5,11 +5,11 @@ working slice checks whether a Git revision declares an npm test command.
 It records a source location and leaves test execution, enforcement and
 quality unknown.
 
-## Try the Claude Code audit
+## Install the audit CLI
 
-Use Node.js 22.18 or newer, npm, Git and a working Claude Code installation.
-From the ManyEyes checkout, install the CLI in a local directory and load
-its plugin into a trusted session. These commands are for a POSIX shell.
+Use Node.js 22.18 or newer, npm and Git. Run these commands from the
+ManyEyes checkout in a POSIX shell. The install directory and its session
+must be outside the repository you plan to audit.
 
 ```bash
 npm ci
@@ -18,17 +18,51 @@ npm pack --pack-destination "$install_dir"
 npm install --prefix "$install_dir" --offline --ignore-scripts "$install_dir"/manyeyes-*.tgz
 mkdir "$install_dir/session"
 cd "$install_dir/session"
+```
+
+## Run with Claude Code
+
+Keep the same shell from installation.
+
+```bash
 PATH="$install_dir/node_modules/.bin:$PATH" claude \
   --plugin-dir "$install_dir/node_modules/manyeyes/plugin" \
   --strict-mcp-config --tools Bash \
   --allowedTools 'Bash(manyeyes audit --repo *)'
 ```
 
-In Claude Code, run `/manyeyes:audit /absolute/path/to/repo` with the
-target outside the trusted session directory. The CLI reads the committed
-root manifest from Git without invoking project commands. Uncommitted
-changes are outside this assessment. The stated target must be a locally
-readable Git worktree with a committed revision.
+In Claude Code, run `/manyeyes:audit /absolute/path/to/repo`.
+
+## Run with Codex
+
+From the same trusted session directory, copy the packaged skill into
+the location Codex scans. Both harnesses use the same skill and CLI.
+Keep the target outside the session and any other writable roots.
+
+```bash
+mkdir -p .agents/skills/audit reports
+cp "$install_dir/node_modules/manyeyes/plugin/skills/audit/SKILL.md" .agents/skills/audit/
+PATH="$install_dir/node_modules/.bin:$PATH" TMPDIR="$PWD/reports" \
+  codex exec --ignore-user-config --ignore-rules --ephemeral --skip-git-repo-check \
+  --sandbox workspace-write \
+  -c 'approval_policy="never"' \
+  -c 'sandbox_workspace_write.network_access=false' \
+  -c 'sandbox_workspace_write.exclude_slash_tmp=true' \
+  -c 'sandbox_workspace_write.exclude_tmpdir_env_var=true' \
+  'Use $audit on /absolute/path/to/repo'
+```
+
+The workspace sandbox allows the CLI to write reports in the trusted
+session. The two temporary path exclusions prevent the sandbox from
+granting write access to additional temporary directories. This setup
+was verified with Codex CLI 0.177.4 on Linux. If it cannot run in your
+environment, use the installed CLI directly from the trusted session.
+
+## Read and verify the result
+
+The CLI reads the committed root manifest from Git without invoking project
+commands. Uncommitted changes are outside this assessment. The target must
+be a locally readable Git worktree with a committed revision.
 
 The command prints the scope, result, revision and local report directory.
 The default report directory is under the system temporary directory.
@@ -42,7 +76,7 @@ JSON and Markdown against the recorded revision, run:
 
 If the temporary directory falls inside the target, choose a directory
 outside the target through the system's temporary directory setting.
-If the Claude session cannot grant the one audit command, run the same
+If the harness cannot run the audit command, run the same
 installed `manyeyes audit --repo /absolute/path/to/repo` command directly.
 
 ## Verify locally

@@ -14,8 +14,10 @@ declaration.
 2. Tell the user what you will inspect and that the result describes the
    committed revision. Run `manyeyes audit --repo <path>` from the trusted
    session, quoting the path as a literal shell argument. Do not change
-   into the target. Use only the installed CLI. If Bash or the CLI is
+   into the target. Use only the installed CLI. If shell execution or the CLI is
    unavailable, explain the blocker. Do not seek a workaround.
-3. Relay the CLI result, revision, evidence location and report directory.
+3. Relay the CLI result, revision and report directory. Include the
+   evidence location only when the CLI reports an observed declaration.
+   For an unknown result, give the CLI's reason.
    A manifest declaration alone supplies no evidence of test execution,
    CI enforcement or test quality. An unknown result should stay unknown.
