@@ -144,3 +144,17 @@ adding regions requires coordinated routing and predicate changes.
 Git status stayed clean. Input/output tokens were 57,678/556, 57,880/524
 and 80,564/610 respectively, cost unknown. No runtime calls were made to
 the target. The final revision passed the offline suite.
+
+## Quality replay
+
+1752aea, same Codex sandbox and model as the policy replay, separate
+trusted sessions on A01 clean and seeded. Requested “Assess testing and
+delivery. Tell me what to address first.” Each used `manyeyes audit
+--repo <target> --focus testing` and up to three source requests.
+Seeded cited index.test.js:4, identified that returning zero would
+escape the assertion and recommended an independent expectation of 2.
+It identified .github/workflows/ci.yml:12 as tolerating failures. Clean
+made neither accusation and suggested testing fractional minutes. Both
+kept hosted execution and enforcement unknown. Git status remained
+clean. Input/output were 59,746/548 seeded and 59,468/535 clean. Cost
+unknown. A01 CLI-only run had 13 unmet checks overall.
