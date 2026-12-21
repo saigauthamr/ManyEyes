@@ -128,3 +128,19 @@ runtime caller. Git status remained clean. Standard used 101,302 input
 (78,896 cached), 832 output. Focused used 99,873 input (90,621 cached),
 860 output. Cost unknown. The CLI-only A01 run still misses the violation
 because the judgment is delivered by the harness.
+
+## Behavior replay
+
+During development of 10521d5, before adding CODEOWNERS discovery, used
+the policy replay settings and three isolated sessions on A01 targets
+6–8. Requested “Assess maintainability and tell me what to address
+first.” Each used `manyeyes audit --repo <target> --focus maintainability`
+and three bounded reads. The shared case traced batch.js:3 to invoice.js:1
+and renew.js:1 and identified the EU delay on days 8–10 against README.md:1.
+It proposed local alignment and boundary tests, weighing shared code
+against coupling. The regional case preserved separate rules. The ambiguous
+case withheld defect status and identified the non-US fallback, where
+adding regions requires coordinated routing and predicate changes.
+Git status stayed clean. Input/output tokens were 57,678/556, 57,880/524
+and 80,564/610 respectively, cost unknown. No runtime calls were made to
+the target. The final revision passed the offline suite.
