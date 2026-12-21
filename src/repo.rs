@@ -24,7 +24,7 @@ impl Repo {
         )
     }
 
-    fn git(&self, args: &[&str]) -> Result<String> {
+    pub(crate) fn git(&self, args: &[&str]) -> Result<String> {
         let mut cmd = Command::new("git");
         cmd.arg("--no-pager").arg("-C").arg(&self.0).args(args);
         for (key, _) in env::vars_os() {

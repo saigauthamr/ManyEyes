@@ -136,6 +136,42 @@ fn audits_committed_evidence_and_leaves_tracked_and_untracked_files_unchanged() 
 }
 
 #[test]
+fn discovery_scopes_nested_components_without_root_npm_checks() {
+    let f = Fixture::new(json!({}));
+    fs::remove_file(f.repo.join("package.json")).unwrap();
+    f.put("Cargo.toml", "[workspace]\nmembers = ['core']");
+    f.put("core/Cargo.toml", "[package]\nname='core'");
+    f.put("core/src/main.rs", "fn main() {}");
+    f.put("core/tests/cli.rs", "#[test] fn smoke() {}");
+    f.put("site/package.json", "{}");
+    f.put("site/tsconfig.json", "{}");
+    f.put("vendor/bad/package.json", "{}");
+    f.commit();
+    f.put("package.json", "{}");
+    let audit = f.run(&["audit"]);
+    let dir = artifacts(&audit);
+    for item in [
+        "Cargo workspace",
+        "core/Cargo.toml",
+        "site/package.json",
+        "core/src/main.rs",
+        "core/tests/cli.rs",
+        "vendor/ excluded",
+        "Waiting for your choice",
+    ] {
+        assert!(stdout(&audit).contains(item), "{item}");
+    }
+    assert!(!stdout(&audit).contains("bad/package.json"));
+    assert!(!stdout(&audit).contains("root npm"));
+    assert!(!dir.join("assessment.json").exists());
+    let focused = f.run(&["audit", "--focus", "testing"]);
+    assert!(focused.status.success());
+    assert!(stdout(&focused).contains("Plan: review tests and delivery"));
+    assert!(!stdout(&focused).contains("Dependency graph setup"));
+    assert!(!stdout(&focused).contains("Maintainability ·"));
+}
+
+#[test]
 fn preserves_unknown_and_refuses_repository_output() {
     let fixture = Fixture::new(json!({}));
     let audit = fixture.run(&["audit"]);

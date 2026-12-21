@@ -1,5 +1,6 @@
 mod checks;
 mod delivery;
+mod inventory;
 mod process;
 mod readiness;
 mod repo;
@@ -114,6 +115,7 @@ fn audit(options: Audit) -> Result<()> {
     } = options;
     let repo = Repo::open(&repo)?;
     let revision = repo.head()?;
+    let inventory = inventory::Inventory::discover(&repo, &revision)?;
     let (output, mut session) = if let Some(resume) = resume {
         if focus != Focus::Standard
             || reuse.is_some()
@@ -153,6 +155,7 @@ fn audit(options: Audit) -> Result<()> {
         let delivery = capture(&repo, delivery_evidence, LIMIT)?;
         let reuse = reuse.map(std::path::absolute).transpose()?;
         let settings = Settings {
+            skip_root_npm: !inventory.root_npm && reuse.is_none() && delivery.is_none(),
             focus,
             graph,
             delivery,
@@ -194,7 +197,14 @@ fn audit(options: Audit) -> Result<()> {
     } else {
         None
     };
-    let readiness = Readiness::new(&repo, &revision, settings.focus, evidence, graph.is_some())?;
+    let readiness = Readiness::new(
+        &repo,
+        &revision,
+        settings.focus,
+        evidence,
+        graph.is_some(),
+        inventory,
+    )?;
     let setup = readiness.setup(settings.setup, settings.select.as_deref())?;
     let coverage = readiness.report(&setup);
     println!("{coverage}");

@@ -1,4 +1,7 @@
-use crate::repo::{LIMIT, Repo, is_revision};
+use crate::{
+    inventory::Inventory,
+    repo::{LIMIT, Repo, is_revision},
+};
 use anyhow::{Result, bail};
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
@@ -41,6 +44,7 @@ pub struct Capability {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Readiness<'a> {
+    inventory: Inventory,
     schema_version: u32,
     repository: String,
     revision: &'a str,
@@ -155,9 +159,10 @@ impl<'a> Readiness<'a> {
         focus: Focus,
         evidence: &'static str,
         has_graph: bool,
+        inventory: Inventory,
     ) -> Result<Self> {
         let mut capabilities = Vec::new();
-        if focus.testing() {
+        if focus.testing() && inventory.root_npm {
             let reused = evidence == "reused";
             capabilities.push(Capability {
                 id: "test-declaration", requirement: "required",
@@ -170,7 +175,7 @@ impl<'a> Readiness<'a> {
         }
         if has_graph
             || focus == Focus::Architecture
-            || (focus == Focus::Standard && repo.regular_file(revision, "tsconfig.json")?)
+            || (focus == Focus::Standard && inventory.typescript)
         {
             let (resolution, detail) = if has_graph {
                 (
@@ -200,6 +205,7 @@ impl<'a> Readiness<'a> {
             });
         }
         Ok(Self {
+            inventory,
             schema_version: 1,
             repository: repo.id(),
             revision,
@@ -277,7 +283,8 @@ impl<'a> Readiness<'a> {
             focus.get_name(),
             self.revision
         );
-        if self.focus.testing() {
+        out.push_str(&self.inventory.plan(self.focus));
+        if self.focus.testing() && self.inventory.root_npm {
             let message = match self.saved_testing_evidence {
                 "stale" => "Saved testing evidence is from a different committed revision.",
                 "incompatible" => {

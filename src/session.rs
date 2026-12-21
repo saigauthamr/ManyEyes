@@ -29,6 +29,8 @@ impl Input {
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Settings {
+    #[serde(default)]
+    pub skip_root_npm: bool,
     pub focus: Focus,
     pub graph: Option<Input>,
     pub delivery: Option<Input>,
@@ -99,8 +101,14 @@ impl Session {
                 Activity::Maintainability,
             ),
             (settings.graph.is_some(), Activity::Architecture),
-            (settings.focus.testing(), Activity::Declaration),
-            (settings.focus.testing(), Activity::Delivery),
+            (
+                settings.focus.testing() && !settings.skip_root_npm,
+                Activity::Declaration,
+            ),
+            (
+                settings.focus.testing() && !settings.skip_root_npm,
+                Activity::Delivery,
+            ),
         ];
         let progress = activities
             .into_iter()
