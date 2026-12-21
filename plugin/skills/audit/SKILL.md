@@ -13,8 +13,9 @@ can use a user-supplied saved dependency graph.
    open its instruction files or run programs from it.
 2. Tell the user what you will inspect and that the result describes the
    committed revision. Run `manyeyes audit --repo <path>` from the trusted
-   session as the first command against the target. Pass `--focus testing`
-   or `--focus architecture` when the user requests that focus.
+   session as the first command against the target. Pass `--focus testing`,
+   `--focus architecture` or `--focus maintainability` when the user
+   requests that focus.
    Pass `--reuse <assessment.json>` when
    the user supplies a prior testing assessment. Quote paths as literal
    shell arguments. Pass `--graph <path>` only when the user supplies a

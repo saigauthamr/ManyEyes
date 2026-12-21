@@ -2,7 +2,7 @@ import { accessSync, constants, readFileSync, statSync } from "node:fs";
 import { delimiter, isAbsolute, join } from "node:path";
 import { repositoryId } from "./tool.js";
 
-export type Focus = "standard" | "testing" | "architecture";
+export type Focus = "standard" | "testing" | "architecture" | "maintainability";
 export type SetupChoice = "approve" | "select" | "decline" | "pause";
 
 type Capability = {
@@ -64,7 +64,7 @@ export function createReadiness(
   evidenceState: EvidenceState,
 ) {
   const capabilities: Capability[] = [];
-  if (focus !== "architecture") {
+  if (focus === "standard" || focus === "testing") {
     capabilities.push({
       id: "test-declaration",
       requirement: "required",
@@ -106,7 +106,8 @@ export function formatReadiness(readiness: ReturnType<typeof createReadiness>) {
   };
   return [
     `Readiness for ${readiness.focus} audit at ${readiness.revision}`,
-    ...(readiness.focus === "architecture" ? [] : [evidenceMessage[readiness.savedTestingEvidence]]),
+    ...(readiness.focus === "standard" || readiness.focus === "testing"
+      ? [evidenceMessage[readiness.savedTestingEvidence]] : []),
     ...readiness.capabilities.map(
       ({ id, requirement, resolution, detail }) => `- ${id} (${requirement}, ${resolution}). ${detail}`,
     ),

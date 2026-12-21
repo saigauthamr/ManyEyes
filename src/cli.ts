@@ -8,6 +8,7 @@ import { coverageReport, createReadiness, decideSetup, savedEvidence } from "./r
 import { installAnalyzer } from "./tool.js";
 import { within } from "./paths.js";
 import { assessArchitecture } from "./architecture.js";
+import { assessMaintainability } from "./maintainability.js";
 
 const criterion = "testing.npm.declaration";
 const testingScope = "Committed root npm manifest";
@@ -96,7 +97,7 @@ function render(assessment: ReturnType<typeof createAssessment>) {
 function main() {
   const [command, ...args] = process.argv.slice(2);
   if (command === "--help" || command === undefined) {
-    console.log("manyeyes audit --repo PATH [--focus standard|testing|architecture] [--reuse PATH]\n"
+    console.log("manyeyes audit --repo PATH [--focus standard|testing|architecture|maintainability] [--reuse PATH]\n"
       + "  [--setup approve|select|decline|pause] [--select CAPABILITY,...] [--graph PATH]\n"
       + "manyeyes setup-tool --repo PATH --plan PATH --tool-dir PATH --allow-execution [--allow-network]\n"
       + "manyeyes validate --repo PATH --artifact PATH");
@@ -127,20 +128,22 @@ function main() {
   }
   if (command === "audit" && values.artifact === undefined) {
     const focus = values.focus ?? "standard";
-    if (focus !== "standard" && focus !== "testing" && focus !== "architecture") {
-      throw new Error("Choose standard, testing or architecture for --focus.");
+    if (focus !== "standard" && focus !== "testing" && focus !== "architecture" && focus !== "maintainability") {
+      throw new Error("Choose standard, testing, architecture or maintainability for --focus.");
     }
-    if (focus === "architecture" && values.reuse) {
+    if ((focus === "architecture" || focus === "maintainability") && values.reuse) {
       throw new Error("--reuse expects testing evidence. Use --graph for a saved dependency graph.");
     }
-    if (focus === "testing" && values.graph) throw new Error("Use standard or architecture scope for a graph.");
+    if (focus !== "standard" && focus !== "architecture" && values.graph) {
+      throw new Error("Use standard or architecture scope for a graph.");
+    }
     const outputRoot = realpathSync(tmpdir());
     if (within(root, outputRoot)) throw new Error("Choose a temporary directory outside the target worktree.");
     const revision = git(root, "rev-parse", "--verify", "HEAD^{commit}").trim();
     const existing = savedEvidence(values.reuse, testingScope, revision);
     const typescript = focus === "standard"
       && git(root, "ls-tree", revision, "--", "tsconfig.json").startsWith("100");
-    const verified = focus === "architecture" ? undefined : createAssessment(root, revision);
+    const verified = focus === "standard" || focus === "testing" ? createAssessment(root, revision) : undefined;
     const reused = existing.state === "unverified" && isDeepStrictEqual(verified, existing.value);
     const readiness = createReadiness(root, revision, focus, typescript, reused ? "reused" : existing.state);
     if (values.graph) {
@@ -160,6 +163,14 @@ function main() {
     writeFileSync(join(output, "setup.json"), JSON.stringify(setup, null, 2) + "\n");
     writeFileSync(join(output, "coverage.md"), coverage);
     const waiting = setup.choice === "awaiting-choice" || setup.choice === "pause";
+    if (!waiting && (focus === "standard" || focus === "maintainability")) {
+      const { assessment, report } = assessMaintainability(
+        revision, path => readCommittedBlob(root, revision, path),
+      );
+      writeFileSync(join(output, "maintainability.json"), JSON.stringify(assessment, null, 2) + "\n");
+      writeFileSync(join(output, "maintainability.md"), report);
+      console.log(report);
+    }
     if (values.graph && !waiting) {
       const { assessment, report } = assessArchitecture(
         values.graph, revision, path => readCommittedBlob(root, revision, path),
@@ -197,6 +208,17 @@ function main() {
     if (typeof given !== "object" || given === null || !("revision" in given)
       || typeof given.revision !== "string") {
       throw new Error("Expected a versioned assessment with a Git revision.");
+    }
+    if (!revisionPattern.test(given.revision)) throw new Error("Expected a full Git commit ID.");
+    if ("criterion" in given && given.criterion === "maintainability.shared-policy") {
+      const revision = given.revision;
+      const expected = assessMaintainability(revision, path => readCommittedBlob(root, revision, path));
+      if (!isDeepStrictEqual(given, expected.assessment)
+        || readFileSync(join(dirname(artifact), "maintainability.md"), "utf8") !== expected.report) {
+        throw new Error("The maintainability assessment disagrees with Git evidence.");
+      }
+      console.log("Maintainability evidence and Markdown report verified.");
+      return;
     }
     const expected = createAssessment(root, given.revision);
     if (!isDeepStrictEqual(given, expected)

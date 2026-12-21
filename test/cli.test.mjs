@@ -210,3 +210,26 @@ test("assesses a saved architecture graph in both scopes and verifies committed 
   writeFileSync(graph, JSON.stringify({ ...saved, revision: "0".repeat(40) }));
   assert.match(run("audit", "--focus", "architecture", "--graph", graph).stderr, /this committed revision/);
 });
+
+test("distinguishes divergent shared policies from independent or ambiguous policies", t => {
+  const { git, repo, run } = fixture(t, {});
+  writeFileSync(join(repo, "orders.json"), '{"graceDays":7}\n');
+  writeFileSync(join(repo, "renewals.json"), '{"graceDays":14}\n');
+  const left = { path: "orders.json", pointer: "/graceDays" };
+  const right = { path: "renewals.json", pointer: "/graceDays" };
+  writeFileSync(join(repo, "manyeyes.maintainability.json"), JSON.stringify({ comparisons: [
+    { id: "shared-period", relationship: "shared", left, right },
+    { id: "separate-periods", relationship: "independent", left, right },
+    { id: "undocumented-period", relationship: "unknown", left, right },
+  ] }));
+  git("add", "orders.json", "renewals.json", "manyeyes.maintainability.json");
+  git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c",
+    "commit.gpgsign=false", "commit", "-qm", "Add policies");
+  for (const focus of ["standard", "maintainability"]) {
+    const audit = run("audit", "--focus", focus);
+    assert.match(audit.stdout, /confirmed divergence.*shared-period.*orders.json#\/graceDays.*renewals.json#\/graceDays/);
+    assert.match(audit.stdout, /not applicable.*separate-periods/);
+    assert.match(audit.stdout, /unknown.*undocumented-period/);
+    assert.equal(run("validate", "--artifact", join(artifacts(audit), "maintainability.json")).status, 0);
+  }
+});

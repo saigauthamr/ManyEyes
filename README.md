@@ -126,6 +126,19 @@ and records skipped graph entries. Graph completeness stays unverified.
 Verify both architecture artifacts with
 `manyeyes validate --repo PATH --graph GRAPH --artifact architecture.json`.
 
+### Compare declared business policies
+
+Use `--focus maintainability` or the standard audit to compare policy
+values declared in committed JSON. In `manyeyes.maintainability.json`,
+list `comparisons` with an `id`, a `relationship` of `shared`,
+`independent` or `unknown`, and `left` and `right` locations with a
+repository-relative JSON `path` and JSON `pointer`.
+
+A shared relationship lets ManyEyes establish whether the values agree.
+An independent relationship excludes the pair, and missing intent or
+source evidence produces an unknown result. This check does not infer
+business intent from superficial code similarity.
+
 The command prints the scope, result, revision and local report directory.
 The default report directory is under the system temporary directory.
 Export a copy if you want to keep it beyond system cleanup. To verify the
