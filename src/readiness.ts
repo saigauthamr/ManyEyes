@@ -2,6 +2,7 @@ import { accessSync, constants, readFileSync, statSync } from "node:fs";
 import { delimiter, isAbsolute, join } from "node:path";
 
 export type Focus = "standard" | "testing" | "architecture";
+export type SetupChoice = "approve" | "select" | "decline" | "pause";
 
 type Capability = {
   id: string;
@@ -109,4 +110,71 @@ export function formatReadiness(readiness: ReturnType<typeof createReadiness>) {
       ({ id, requirement, resolution, detail }) => `- ${id} (${requirement}, ${resolution}). ${detail}`,
     ),
   ].join("\n");
+}
+
+export function decideSetup(
+  readiness: ReturnType<typeof createReadiness>,
+  choice: string | undefined,
+  selection: string | undefined,
+) {
+  const offered = readiness.capabilities.filter(
+    item => item.id === "dependency-graph" && (item.resolution === "missing" || item.resolution === "detected"),
+  ).map(item => item.id);
+  if (choice !== undefined && choice !== "approve" && choice !== "select" && choice !== "decline" && choice !== "pause") {
+    throw new Error("Choose approve, select, decline or pause for --setup.");
+  }
+  const selected = selection?.split(",").map(item => item.trim()) ?? [];
+  if (choice === "select" ? selected.length === 0 || selected.some(item => !offered.includes(item)) : selected.length > 0) {
+    throw new Error("--select must name capabilities offered by preflight and requires --setup select.");
+  }
+  if (offered.length === 0 && choice) {
+    throw new Error("Preflight has no material setup choices for this scope.");
+  }
+  const approved = choice === "approve" ? offered : choice === "select" ? [...new Set(selected)] : [];
+  const declined = choice === "decline" || choice === "select"
+    ? offered.filter(item => !approved.includes(item)) : [];
+  return {
+    schemaVersion: 1,
+    revision: readiness.revision,
+    focus: readiness.focus,
+    offered,
+    choice: choice ?? (offered.length ? "awaiting-choice" : "not-needed"),
+    approved,
+    declined,
+  } as const;
+}
+
+export function coverageReport(
+  readiness: ReturnType<typeof createReadiness>,
+  setup: ReturnType<typeof decideSetup>,
+) {
+  const lines = ["# ManyEyes readiness and coverage", "", formatReadiness(readiness)];
+  if (setup.offered.length) {
+    lines.push(
+      "",
+      "## Dependency graph setup",
+      "",
+      "Planning uses local Git metadata. Installing dependency-cruiser may download pinned packages from the npm registry and write them to an isolated cache outside the audited repository. npm receives package requests and ordinary connection metadata. Source analysis stays local. There is no tool license fee. Download and verification take time and disk space. Installing packages, network access and executing an analyzer require separate grants. No setup is performed by this command.",
+      "",
+      "Choose one action for all listed gaps:",
+      "",
+      "- Approve all with `--setup approve`.",
+      "- Choose specific capabilities with `--setup select --select dependency-graph`.",
+      "- Continue with reduced coverage using `--setup decline`.",
+      "- Save readiness and pause with `--setup pause`.",
+    );
+    const disposition = {
+      "awaiting-choice": "Waiting for your choice before assessment.",
+      approve: "Approved capabilities are pending verification. Approval does not establish coverage.",
+      select: "Selected capabilities are pending verification. Other offered checks are excluded.",
+      decline: "Setup declined. Dependency graph findings are excluded and architectural coverage is reduced.",
+      pause: "Paused before assessment. No approval or refusal has been inferred.",
+      "not-needed": "",
+    }[setup.choice];
+    lines.push("", disposition);
+    if (readiness.focus === "architecture") {
+      lines.push("Architecture assessment stopped after preflight. No graph-based findings were produced.");
+    }
+  }
+  return lines.join("\n") + "\n";
 }

@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { isDeepStrictEqual, parseArgs } from "node:util";
-import { createReadiness, formatReadiness, savedEvidence } from "./readiness.js";
+import { coverageReport, createReadiness, decideSetup, savedEvidence } from "./readiness.js";
 
 const criterion = "testing.npm.declaration";
 const testingScope = "Committed root npm manifest";
@@ -92,6 +92,7 @@ function main() {
   const [command, ...args] = process.argv.slice(2);
   if (command === "--help" || command === undefined) {
     console.log("manyeyes audit --repo PATH [--focus standard|testing|architecture] [--reuse PATH]\n"
+      + "  [--setup approve|select|decline|pause] [--select CAPABILITY,...]\n"
       + "manyeyes validate --repo PATH --artifact PATH");
     return;
   }
@@ -100,6 +101,7 @@ function main() {
     options: {
       repo: { type: "string" }, artifact: { type: "string" },
       focus: { type: "string" }, reuse: { type: "string" },
+      setup: { type: "string" }, select: { type: "string" },
     },
   });
   if (!values.repo) throw new Error("Specify the target with --repo PATH.");
@@ -121,22 +123,25 @@ function main() {
     const verified = focus === "architecture" ? undefined : createAssessment(root, revision);
     const reused = existing.state === "unverified" && isDeepStrictEqual(verified, existing.value);
     const readiness = createReadiness(root, revision, focus, typescript, reused ? "reused" : existing.state);
-    console.log(formatReadiness(readiness));
+    const setup = decideSetup(readiness, values.setup, values.select);
+    const coverage = coverageReport(readiness, setup);
+    console.log(coverage);
     const output = mkdtempSync(join(outputRoot, "manyeyes-"));
     writeFileSync(join(output, "readiness.json"), JSON.stringify(readiness, null, 2) + "\n");
-    if (verified) {
+    writeFileSync(join(output, "setup.json"), JSON.stringify(setup, null, 2) + "\n");
+    writeFileSync(join(output, "coverage.md"), coverage);
+    const waiting = setup.choice === "awaiting-choice" || setup.choice === "pause";
+    if (verified && !waiting) {
       const assessment = reused ? existing.value as typeof verified : verified;
       const report = render(assessment);
       writeFileSync(join(output, "assessment.json"), JSON.stringify(assessment, null, 2) + "\n");
       writeFileSync(join(output, "report.md"), report);
       console.log("\n" + report);
-    } else {
-      console.log("\nArchitecture assessment stopped after preflight. No graph-based findings were produced.");
     }
     console.log(`Artifacts saved to ${output}`);
     return;
   }
-  if (command === "validate" && values.artifact && !values.focus && !values.reuse) {
+  if (command === "validate" && values.artifact && !values.focus && !values.reuse && !values.setup && !values.select) {
     const artifact = realpathSync(values.artifact);
     if (within(root, artifact)) throw new Error("Expected an assessment artifact outside the target worktree.");
     const given: unknown = JSON.parse(readFileSync(artifact, "utf8"));

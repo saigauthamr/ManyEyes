@@ -23,7 +23,10 @@ assessment currently stops after readiness.
    If the CLI cannot run, explain the blocker.
 3. Relay readiness first, including why evidence was rejected, what is
    missing, and the CLI's setup recommendation when present. Then relay
-   the result, revision and report directory. Do not run, install, or substitute an analyzer. Include the
+   the result, revision and report directory. When the CLI is waiting for
+   a setup choice, relay its choices and ask once. Pass a `--setup` choice
+   only after the user gives that choice. Do not run, install, or
+   substitute an analyzer. Include the
    evidence location only when the CLI reports an observed declaration.
    For an unknown result, give the CLI's reason.
    A manifest declaration alone supplies no evidence of test execution,

@@ -82,9 +82,13 @@ expiry. Missing or rejected testing evidence falls back to Git inspection.
 
 Use `--focus architecture` to see the dependency graph prerequisite.
 If dependency-cruiser is installed, ManyEyes reports that it found an
-executable. Verification, tool setup and graph-based findings are outside
-this slice. A focused architecture run ends after readiness, while a
-standard audit can still report the test declaration.
+executable. When preflight finds a material gap, it describes setup and pauses.
+Rerun with `--setup approve`, `--setup select --select dependency-graph`,
+`--setup decline` or `--setup pause`. The run records the choice in
+`setup.json` and its effect on coverage in `coverage.md`. Approval
+leaves the analyzer pending verification. This command does not install
+or run it. A focused architecture run ends after readiness, while a
+standard audit can report the test declaration after a choice.
 
 The command prints the scope, result, revision and local report directory.
 The default report directory is under the system temporary directory.

@@ -114,10 +114,32 @@ test("reports a graph prerequisite before analysis and never runs a detected exe
 
   const standard = run("audit");
   assert.match(standard.stdout, /dependency-graph \(recommended, detected\)/);
-  assert.ok(standard.stdout.indexOf("Readiness") < standard.stdout.indexOf("# ManyEyes assessment"));
+  assert.match(standard.stdout, /Waiting for your choice/);
+  assert.equal(existsSync(join(artifacts(standard), "assessment.json")), false);
+  const reduced = run("audit", "--setup", "decline");
+  assert.match(reduced.stdout, /coverage is reduced/);
+  assert.ok(reduced.stdout.indexOf("Readiness") < reduced.stdout.indexOf("# ManyEyes assessment"));
   const architecture = run("audit", "--focus", "architecture");
   assert.match(architecture.stdout, /dependency-graph \(required, detected\)/);
   assert.match(architecture.stdout, /No graph-based findings/);
   assert.equal(existsSync(join(artifacts(architecture), "assessment.json")), false);
   assert.equal(existsSync(sentinel), false);
+});
+
+test("requires a new choice when scope expands and preserves the outcome in coverage", t => {
+  const { run } = fixture(t, { scripts: { test: "node --test" } });
+  assert.doesNotMatch(run("audit", "--focus", "testing").stdout, /Choose one action/);
+  const expanded = run("audit", "--focus", "architecture");
+  assert.match(expanded.stdout, /npm registry/);
+  assert.match(expanded.stdout, /separate grants/);
+  assert.equal(existsSync(join(artifacts(expanded), "assessment.json")), false);
+  const selection = run("audit", "--focus", "architecture", "--setup", "select", "--select", "dependency-graph");
+  assert.match(selection.stdout, /pending verification/);
+  const setup = JSON.parse(readFileSync(join(artifacts(selection), "setup.json"), "utf8"));
+  assert.deepEqual(setup.approved, ["dependency-graph"]);
+  const blocked = run("audit", "--focus", "architecture", "--setup", "decline");
+  assert.match(readFileSync(join(artifacts(blocked), "coverage.md"), "utf8"), /findings are excluded/);
+  assert.equal(existsSync(join(artifacts(blocked), "assessment.json")), false);
+  assert.match(run("audit", "--focus", "architecture", "--setup", "pause").stdout, /Paused before assessment/);
+  assert.equal(run("audit", "--focus", "architecture", "--setup", "select", "--select", "unoffered").status, 1);
 });
