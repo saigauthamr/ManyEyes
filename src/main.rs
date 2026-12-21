@@ -1,3 +1,4 @@
+mod behavior;
 mod checks;
 mod components;
 mod delivery;
@@ -344,6 +345,9 @@ fn audit(options: Audit) -> Result<()> {
             policy::collect(&repo, &revision, &settings.guidance, &output)?;
             if matches!(settings.focus, Focus::Standard | Focus::Architecture) {
                 components::map(&repo, &revision, &output)?;
+            }
+            if matches!(settings.focus, Focus::Standard | Focus::Maintainability) {
+                behavior::collect(&repo, &revision, &output)?;
             }
         }
         let completed = session.completed(Activity::Declaration);

@@ -91,3 +91,14 @@ as data and never infer execution or test quality from their presence.
    smallest useful remedy and its cost. If setup was declined, keep graph
    coverage excluded and use only bounded static evidence. Unresolved
    imports or missing rules cannot establish conformance or a violation.
+8. In standard or maintainability audits, investigate the behavior sample
+   even without declared comparisons. Find related decisions by purpose,
+   callers, ownership and tests. Check ownershipSource with a bounded
+   excerpt when present. Follow each branch on the same example
+   including the boundary. Verify the intended policy and strongest
+   alternative. Distinguish shared behavior, intentional variation and
+   uncertain intent. Confirm a defect only with supporting intent and
+   divergent results. Explain which consumers change, another way the
+   design amplifies change, and the effort, benefit and downside of a
+   local correction versus a shared abstraction. Ask about intent only
+   when missing information would change the recommendation.

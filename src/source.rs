@@ -54,7 +54,10 @@ pub(crate) fn allowed(path: &str) -> bool {
         ]
         .iter()
         .any(|word| path.to_ascii_lowercase().contains(word))
-        && path.rsplit_once('.').is_some_and(|(_, ext)| {
+        && (matches!(
+            path,
+            "CODEOWNERS" | ".github/CODEOWNERS" | "docs/CODEOWNERS"
+        ) || path.rsplit_once('.').is_some_and(|(_, ext)| {
             matches!(
                 ext,
                 "rs" | "js"
@@ -74,7 +77,7 @@ pub(crate) fn allowed(path: &str) -> bool {
                     | "yml"
                     | "md"
             )
-        })
+        }))
 }
 
 pub(crate) fn restricted(body: &str) -> bool {

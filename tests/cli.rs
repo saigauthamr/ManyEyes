@@ -242,6 +242,37 @@ fn source_requests_are_scoped_to_preflight_revision_and_focus() {
 }
 
 #[test]
+fn samples_behavior_and_callers_without_candidate_paths() {
+    let f = Fixture::new(json!({}));
+    f.put("src/request.js", "export const submit = days => days > 4;");
+    f.put("src/renew.js", "export const renew = days => days >= 4;");
+    f.put(
+        "src/run.js",
+        "export const choose = (mode, n) => mode ? submit(n) : renew(n);",
+    );
+    f.put(
+        "src/key.js",
+        "const password = 'private';\nif (true) return password;",
+    );
+    f.put("vendor/noise.js", "export const noise = n => n > 10;");
+    f.commit();
+    for focus in ["standard", "maintainability"] {
+        let result = f.run(&["audit", "--focus", focus]);
+        let dir = artifacts(&result);
+        let data = read(&dir.join("behavior.json"));
+        let sample = data["sample"].as_array().unwrap();
+        assert_eq!(sample.len(), 3);
+        assert_eq!(sample[0]["recentCommits"][0], data["revision"]);
+        assert_eq!(sample[2]["path"], "src/run.js");
+        assert_eq!(sample[1]["evidence"][0]["line"], 1);
+        assert!(!stdout(&result).contains("return password"));
+        assert!(!stdout(&result).contains("confirmed violation"));
+    }
+    let dir = artifacts(&f.run(&["audit", "--focus", "testing"]));
+    assert!(!dir.join("behavior.json").exists());
+}
+
+#[test]
 fn direct_map_survives_decline_without_claiming_graph_coverage() {
     let f = Fixture::new(json!({}));
     f.put("tsconfig.json", "{}");
