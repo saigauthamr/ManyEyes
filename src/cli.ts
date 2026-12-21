@@ -4,8 +4,10 @@ import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { isDeepStrictEqual, parseArgs } from "node:util";
+import { createReadiness, formatReadiness, savedEvidence } from "./readiness.js";
 
 const criterion = "testing.npm.declaration";
+const testingScope = "Committed root npm manifest";
 const revisionPattern = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const gitEnvironment = {
   ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))),
@@ -63,7 +65,7 @@ function createAssessment(root: string, revision: string) {
   return {
     schemaVersion: 1,
     revision,
-    scope: "Committed root npm manifest",
+    scope: testingScope,
     criterion,
     result: readDeclaration(root, revision),
   };
@@ -89,30 +91,52 @@ function within(root: string, path: string) {
 function main() {
   const [command, ...args] = process.argv.slice(2);
   if (command === "--help" || command === undefined) {
-    console.log("manyeyes audit --repo PATH\nmanyeyes validate --repo PATH --artifact PATH");
+    console.log("manyeyes audit --repo PATH [--focus standard|testing|architecture] [--reuse PATH]\n"
+      + "manyeyes validate --repo PATH --artifact PATH");
     return;
   }
   const { values } = parseArgs({
     args,
-    options: { repo: { type: "string" }, artifact: { type: "string" } },
+    options: {
+      repo: { type: "string" }, artifact: { type: "string" },
+      focus: { type: "string" }, reuse: { type: "string" },
+    },
   });
   if (!values.repo) throw new Error("Specify the target with --repo PATH.");
   const root = repositoryRoot(values.repo);
   if (command === "audit" && values.artifact === undefined) {
+    const focus = values.focus ?? "standard";
+    if (focus !== "standard" && focus !== "testing" && focus !== "architecture") {
+      throw new Error("Choose standard, testing or architecture for --focus.");
+    }
+    if (focus === "architecture" && values.reuse) {
+      throw new Error("--reuse expects testing evidence. Saved dependency graphs are outside this slice.");
+    }
     const outputRoot = realpathSync(tmpdir());
     if (within(root, outputRoot)) throw new Error("Choose a temporary directory outside the target worktree.");
-    console.log("Reading the committed root npm manifest. Project commands stay disabled.");
     const revision = git(root, "rev-parse", "--verify", "HEAD^{commit}").trim();
-    const assessment = createAssessment(root, revision);
+    const existing = savedEvidence(values.reuse, testingScope, revision);
+    const typescript = focus === "standard"
+      && git(root, "ls-tree", revision, "--", "tsconfig.json").startsWith("100");
+    const verified = focus === "architecture" ? undefined : createAssessment(root, revision);
+    const reused = existing.state === "unverified" && isDeepStrictEqual(verified, existing.value);
+    const readiness = createReadiness(root, revision, focus, typescript, reused ? "reused" : existing.state);
+    console.log(formatReadiness(readiness));
     const output = mkdtempSync(join(outputRoot, "manyeyes-"));
-    const report = render(assessment);
-    writeFileSync(join(output, "assessment.json"), JSON.stringify(assessment, null, 2) + "\n");
-    writeFileSync(join(output, "report.md"), report);
-    console.log(report);
+    writeFileSync(join(output, "readiness.json"), JSON.stringify(readiness, null, 2) + "\n");
+    if (verified) {
+      const assessment = reused ? existing.value as typeof verified : verified;
+      const report = render(assessment);
+      writeFileSync(join(output, "assessment.json"), JSON.stringify(assessment, null, 2) + "\n");
+      writeFileSync(join(output, "report.md"), report);
+      console.log("\n" + report);
+    } else {
+      console.log("\nArchitecture assessment stopped after preflight. No graph-based findings were produced.");
+    }
     console.log(`Artifacts saved to ${output}`);
     return;
   }
-  if (command === "validate" && values.artifact) {
+  if (command === "validate" && values.artifact && !values.focus && !values.reuse) {
     const artifact = realpathSync(values.artifact);
     if (within(root, artifact)) throw new Error("Expected an assessment artifact outside the target worktree.");
     const given: unknown = JSON.parse(readFileSync(artifact, "utf8"));

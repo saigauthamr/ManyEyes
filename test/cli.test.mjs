@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
+
+function artifacts(run) {
+  assert.equal(run.status, 0, run.stderr);
+  return run.stdout.trimEnd().split("\n").at(-1).replace("Artifacts saved to ", "");
+}
 
 function fixture(t, manifest) {
   const scratch = mkdtempSync(join(tmpdir(), "manyeyes-test-"));
@@ -27,7 +32,7 @@ function fixture(t, manifest) {
     encoding: "utf8",
     env: { ...process.env, TMPDIR: scratch },
   });
-  return { content, git, instructions, repo, run };
+  return { content, git, instructions, repo, run, scratch };
 }
 
 test("audits committed metadata without running target instructions and verifies the artifacts", t => {
@@ -38,7 +43,7 @@ test("audits committed metadata without running target instructions and verifies
   assert.equal(audited.status, 0, audited.stderr);
   assert.match(audited.stdout, /observed/);
   assert.match(audited.stdout, /Test execution, enforcement and quality are unverified/);
-  const output = audited.stdout.trimEnd().split("\n").at(-1).replace("Artifacts saved to ", "");
+  const output = artifacts(audited);
   assert.ok(!output.startsWith(repo));
   const artifact = join(output, "assessment.json");
   const result = JSON.parse(readFileSync(artifact, "utf8"));
@@ -66,4 +71,53 @@ test("reports an unknown and stops for a destination inside the target", t => {
   });
   assert.equal(blocked.status, 1);
   assert.match(blocked.stderr, /temporary directory outside the target/);
+});
+
+test("reuses current evidence and rejects stale, incompatible and unverified evidence", t => {
+  const { git, run, scratch } = fixture(t, { scripts: { test: "node --test" } });
+  const initial = run("audit", "--focus", "testing");
+  const path = join(artifacts(initial), "assessment.json");
+  assert.match(initial.stdout, /No saved testing evidence/);
+  assert.match(initial.stdout, /test-declaration \(required, alternative\)/);
+  const same = run("audit", "--focus", "testing", "--reuse", path);
+  assert.match(same.stdout, /test-declaration \(required, satisfied\)/);
+  assert.match(same.stdout, /test-execution \(optional, missing\)/);
+  assert.equal(readFileSync(join(artifacts(same), "assessment.json"), "utf8"), readFileSync(path, "utf8"));
+
+  const foreign = join(scratch, "foreign.json");
+  const previous = JSON.parse(readFileSync(path, "utf8"));
+  writeFileSync(foreign, JSON.stringify({ ...previous, scope: "Different scope" }));
+  assert.match(run("audit", "--reuse", foreign).stdout, /does not match the format or scope/);
+  writeFileSync(foreign, JSON.stringify({ ...previous, criterion: "Wrong criterion" }));
+  assert.match(run("audit", "--reuse", foreign).stdout, /could not be verified/);
+
+  git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c",
+    "commit.gpgsign=false", "commit", "--allow-empty", "-qm", "Advance revision");
+  const stale = run("audit", "--reuse", path);
+  assert.match(stale.stdout, /different committed revision/);
+  assert.notEqual(JSON.parse(readFileSync(join(artifacts(stale), "assessment.json"), "utf8")).revision,
+    previous.revision);
+});
+
+test("reports a graph prerequisite before analysis and never runs a detected executable", t => {
+  const { repo, git, run } = fixture(t, { scripts: { test: "node --test" } });
+  writeFileSync(join(repo, "tsconfig.json"), "{}\n");
+  git("add", "tsconfig.json");
+  git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c",
+    "commit.gpgsign=false", "commit", "-qm", "Declare TypeScript");
+  const bins = join(repo, "node_modules", ".bin");
+  mkdirSync(bins, { recursive: true });
+  const tool = join(bins, "depcruise");
+  const sentinel = join(repo, "tool-executed");
+  writeFileSync(tool, `#!/bin/sh\ntouch "${sentinel}"\n`);
+  chmodSync(tool, 0o755);
+
+  const standard = run("audit");
+  assert.match(standard.stdout, /dependency-graph \(recommended, detected\)/);
+  assert.ok(standard.stdout.indexOf("Readiness") < standard.stdout.indexOf("# ManyEyes assessment"));
+  const architecture = run("audit", "--focus", "architecture");
+  assert.match(architecture.stdout, /dependency-graph \(required, detected\)/);
+  assert.match(architecture.stdout, /No graph-based findings/);
+  assert.equal(existsSync(join(artifacts(architecture), "assessment.json")), false);
+  assert.equal(existsSync(sentinel), false);
 });

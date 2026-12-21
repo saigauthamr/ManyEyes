@@ -64,6 +64,28 @@ The CLI reads the committed root manifest from Git without invoking project
 commands. Uncommitted changes are outside this assessment. The target must
 be a locally readable Git worktree with a committed revision.
 
+Every audit prints its readiness summary first and saves it in
+`readiness.json`. The standard mode checks the test declaration and flags
+dependency graph coverage for repositories with a committed root TypeScript
+configuration. A focused testing audit can recheck and reuse an earlier
+assessment:
+
+```bash
+"$install_dir/node_modules/.bin/manyeyes" audit \
+  --repo /absolute/path/to/repo --focus testing --reuse /path/to/assessment.json
+```
+
+Reuse requires the same committed revision, scope, schema, criterion and
+Git evidence. A later commit makes a saved assessment stale for this
+purpose. Matching evidence for an immutable commit needs no wall-clock
+expiry. Missing or rejected testing evidence falls back to Git inspection.
+
+Use `--focus architecture` to see the dependency graph prerequisite.
+If dependency-cruiser is installed, ManyEyes reports that it found an
+executable. Verification, tool setup and graph-based findings are outside
+this slice. A focused architecture run ends after readiness, while a
+standard audit can still report the test declaration.
+
 The command prints the scope, result, revision and local report directory.
 The default report directory is under the system temporary directory.
 Export a copy if you want to keep it beyond system cleanup. To verify the
