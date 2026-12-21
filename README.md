@@ -1,21 +1,22 @@
 # ManyEyes
 
-ManyEyes is an MIT-licensed engineering assessment project. The first
-working slice checks whether a Git revision declares an npm test command.
-It records a source location and leaves test execution, enforcement and
-quality unknown.
+ManyEyes is an MIT-licensed engineering assessment project. Its Rust CLI
+checks committed repository evidence and records what it can verify.
+It can inspect npm test declarations, compare declared business policies,
+and evaluate a saved dependency graph against architecture rules.
 
 ## Install the audit CLI
 
-Use Node.js 22.18 or newer, npm and Git. Run these commands from the
-ManyEyes checkout in a POSIX shell. The install directory and its session
-must be outside the repository you plan to audit.
+To build from source, use Rust 1.88 or newer, Cargo, a C compiler for the
+TypeScript grammar, and Git. Run these commands from the ManyEyes
+checkout in a POSIX shell. Choose a session outside the repository you
+plan to audit.
 
 ```bash
-npm ci
+manyeyes_source="$PWD"
 install_dir="$(mktemp -d)"
-npm pack --pack-destination "$install_dir"
-npm install --prefix "$install_dir" --offline --ignore-scripts "$install_dir"/manyeyes-*.tgz
+cargo install --locked --path "$manyeyes_source" --root "$install_dir"
+export PATH="$install_dir/bin:$PATH"
 mkdir "$install_dir/session"
 cd "$install_dir/session"
 ```
@@ -25,8 +26,8 @@ cd "$install_dir/session"
 Keep the same shell from installation.
 
 ```bash
-PATH="$install_dir/node_modules/.bin:$PATH" claude \
-  --plugin-dir "$install_dir/node_modules/manyeyes/plugin" \
+claude \
+  --plugin-dir "$manyeyes_source/plugin" \
   --strict-mcp-config --tools Bash \
   --allowedTools 'Bash(manyeyes audit --repo *)'
 ```
@@ -35,14 +36,14 @@ In Claude Code, run `/manyeyes:audit /absolute/path/to/repo`.
 
 ## Run with Codex
 
-From the same trusted session directory, copy the packaged skill into
+From the same trusted session directory, copy the shared skill into
 the location Codex scans. Both harnesses use the same skill and CLI.
 Keep the target outside the session and any other writable roots.
 
 ```bash
 mkdir -p .agents/skills/audit reports
-cp "$install_dir/node_modules/manyeyes/plugin/skills/audit/SKILL.md" .agents/skills/audit/
-PATH="$install_dir/node_modules/.bin:$PATH" TMPDIR="$PWD/reports" \
+cp "$manyeyes_source/plugin/skills/audit/SKILL.md" .agents/skills/audit/
+TMPDIR="$PWD/reports" \
   codex exec --ignore-user-config --ignore-rules --ephemeral --skip-git-repo-check \
   --sandbox workspace-write \
   -c 'approval_policy="never"' \
@@ -71,7 +72,7 @@ configuration. A focused testing audit can recheck and reuse an earlier
 assessment:
 
 ```bash
-"$install_dir/node_modules/.bin/manyeyes" audit \
+manyeyes audit \
   --repo /absolute/path/to/repo --focus testing --reuse /path/to/assessment.json
 ```
 
@@ -90,7 +91,9 @@ leaves the analyzer pending verification. A focused architecture run
 ends after readiness, while a standard audit can report the test
 declaration after a choice.
 
-To set up a pinned dependency-cruiser installation, use the approved
+The core audit and saved-graph checks require no Node.js installation.
+To set up a pinned dependency-cruiser installation, use Node.js 22,
+24, or 26 and newer with npm, as well as the approved
 `setup.json` and choose an existing private tool directory outside
 the target:
 
@@ -145,7 +148,7 @@ Export a copy if you want to keep it beyond system cleanup. To verify the
 JSON and Markdown against the recorded revision, run:
 
 ```bash
-"$install_dir/node_modules/.bin/manyeyes" validate \
+manyeyes validate \
   --repo /absolute/path/to/repo --artifact /path/to/assessment.json
 ```
 
@@ -156,7 +159,7 @@ installed `manyeyes audit --repo /absolute/path/to/repo` command directly.
 
 ## Verify locally
 
-`npm test` exercises the compiled CLI with Git fixtures, including a
+`cargo test --locked` exercises the compiled CLI with Git fixtures, including a
 committed untrusted instruction, an untracked file, an unknown result and
 an attempt to place artifacts inside the target. See the
 [audit benchmark](evals/audit-baseline/results.md) for the methodology

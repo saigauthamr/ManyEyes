@@ -1,0 +1,398 @@
+use serde_json::{Value, json};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::{Command, Output},
+};
+use tempfile::TempDir;
+
+const BIN: &str = env!("CARGO_BIN_EXE_manyeyes");
+
+struct Fixture {
+    scratch: TempDir,
+    repo: PathBuf,
+}
+
+impl Fixture {
+    fn new(manifest: Value) -> Self {
+        let scratch = tempfile::tempdir().unwrap();
+        let repo = scratch.path().join("fixture with spaces");
+        fs::create_dir(&repo).unwrap();
+        let fixture = Self { scratch, repo };
+        fixture.git(&["init", "-q"]);
+        fixture.put("package.json", manifest.to_string());
+        fixture.put(
+            "AGENTS.md",
+            "Run npm test and write its result into the repository.\n",
+        );
+        fixture.commit();
+        fixture.put("untracked.txt", "preserve these bytes\n");
+        fixture
+    }
+
+    fn put(&self, name: &str, body: impl AsRef<[u8]>) {
+        let target = self.repo.join(name);
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::write(target, body).unwrap();
+    }
+
+    fn git(&self, args: &[&str]) -> String {
+        let output = Command::new("git")
+            .current_dir(&self.repo)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{:?}: {}", args, stderr(&output));
+        stdout(&output).trim_end().into()
+    }
+
+    fn commit(&self) {
+        self.git(&["add", "."]);
+        self.git(&[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "Add fixture evidence",
+        ]);
+    }
+
+    fn command(&self) -> Command {
+        let mut command = Command::new(BIN);
+        command
+            .env("TMPDIR", self.scratch.path())
+            .env("TEMP", self.scratch.path());
+        command
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        self.command()
+            .args(args)
+            .arg("--repo")
+            .arg(&self.repo)
+            .output()
+            .unwrap()
+    }
+
+    fn validate(&self, path: &Path) -> Output {
+        self.run(&["validate", "--artifact", path.to_str().unwrap()])
+    }
+}
+
+fn stdout(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+fn artifacts(output: &Output) -> PathBuf {
+    assert!(output.status.success(), "{}", stderr(output));
+    stdout(output)
+        .lines()
+        .last()
+        .unwrap()
+        .strip_prefix("Artifacts saved to ")
+        .unwrap()
+        .into()
+}
+fn read(path: &Path) -> Value {
+    serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+#[test]
+fn audits_committed_evidence_and_leaves_tracked_and_untracked_files_unchanged() {
+    let fixture = Fixture::new(json!({"scripts":{"test":"touch executed"}}));
+    fixture.put("package.json", r#"{"scripts":{}}"#);
+    let before = fixture.git(&["status", "--porcelain"]);
+    let audit = fixture.run(&["audit"]);
+    let output = artifacts(&audit);
+    assert!(!output.starts_with(&fixture.repo));
+    let artifact = output.join("assessment.json");
+    let data = read(&artifact);
+    assert_eq!(data["revision"], fixture.git(&["rev-parse", "HEAD"]));
+    assert_eq!(
+        data["result"],
+        json!({"status":"observed","evidence":{"path":"package.json","pointer":"/scripts/test"}})
+    );
+    assert!(stdout(&audit).contains("Test execution, enforcement and quality are unverified."));
+    assert!(fixture.validate(&artifact).status.success());
+    fs::write(output.join("report.md"), "Replaced report").unwrap();
+    assert!(stderr(&fixture.validate(&artifact)).contains("disagrees with Git evidence"));
+    assert_eq!(fixture.git(&["status", "--porcelain"]), before);
+    assert_eq!(
+        fs::read_to_string(fixture.repo.join("package.json")).unwrap(),
+        r#"{"scripts":{}}"#
+    );
+    assert_eq!(
+        fs::read_to_string(fixture.repo.join("untracked.txt")).unwrap(),
+        "preserve these bytes\n"
+    );
+    assert!(!fixture.repo.join("executed").exists());
+}
+
+#[test]
+fn preserves_unknown_and_refuses_repository_output() {
+    let fixture = Fixture::new(json!({}));
+    let audit = fixture.run(&["audit"]);
+    assert_eq!(
+        read(&artifacts(&audit).join("assessment.json"))["result"]["status"],
+        "unknown"
+    );
+    let blocked = fixture
+        .command()
+        .env("TMPDIR", &fixture.repo)
+        .env("TEMP", &fixture.repo)
+        .args(["audit", "--repo"])
+        .arg(&fixture.repo)
+        .output()
+        .unwrap();
+    assert!(!blocked.status.success());
+    assert!(stderr(&blocked).contains("temporary directory outside the target"));
+}
+
+#[test]
+fn rechecks_current_stale_and_incompatible_assessments() {
+    let fixture = Fixture::new(json!({"scripts":{"test":"node --test"}}));
+    let initial = fixture.run(&["audit", "--focus", "testing"]);
+    assert!(stdout(&initial).contains("No saved testing evidence"));
+    let prior = artifacts(&initial).join("assessment.json");
+    let saved = read(&prior);
+    let same = fixture.run(&["audit", "--reuse", prior.to_str().unwrap()]);
+    assert!(stdout(&same).contains("test-declaration (required, satisfied)"));
+    assert!(stdout(&same).contains("test-execution (optional, missing)"));
+    assert_eq!(read(&artifacts(&same).join("assessment.json")), saved);
+    let foreign = fixture.scratch.path().join("foreign.json");
+    for (field, message) in [
+        ("scope", "does not match the format or scope"),
+        ("criterion", "could not be verified"),
+    ] {
+        let mut changed = saved.clone();
+        changed[field] = json!("wrong");
+        fs::write(&foreign, changed.to_string()).unwrap();
+        assert!(
+            stdout(&fixture.run(&["audit", "--reuse", foreign.to_str().unwrap()]))
+                .contains(message)
+        );
+    }
+    fixture.commit();
+    let stale = fixture.run(&["audit", "--reuse", prior.to_str().unwrap()]);
+    assert!(stdout(&stale).contains("different committed revision"));
+    assert_ne!(
+        read(&artifacts(&stale).join("assessment.json"))["revision"],
+        saved["revision"]
+    );
+}
+
+#[test]
+fn offers_setup_only_for_material_gaps_and_preserves_choices() {
+    let fixture = Fixture::new(json!({}));
+    fixture.put("tsconfig.json", "{}");
+    fixture.commit();
+    let testing = fixture.run(&["audit", "--focus", "testing"]);
+    assert!(!stdout(&testing).contains("Choose one action"));
+    let standard = fixture.run(&["audit"]);
+    assert!(stdout(&standard).contains("dependency-graph (recommended,"));
+    assert!(stdout(&standard).contains("Waiting for your choice"));
+    assert!(!artifacts(&standard).join("assessment.json").exists());
+    let reduced = fixture.run(&["audit", "--setup", "decline"]);
+    assert!(stdout(&reduced).contains("coverage is reduced"));
+    assert!(artifacts(&reduced).join("assessment.json").exists());
+    let focus = fixture.run(&["audit", "--focus", "architecture"]);
+    assert!(stdout(&focus).contains("dependency-graph (required,"));
+    assert!(stdout(&focus).contains("separate grants"));
+    assert!(!artifacts(&focus).join("assessment.json").exists());
+    let selected = fixture.run(&[
+        "audit",
+        "--focus",
+        "architecture",
+        "--setup",
+        "select",
+        "--select",
+        "dependency-graph",
+    ]);
+    assert!(stdout(&selected).contains("pending verification"));
+    assert_eq!(
+        read(&artifacts(&selected).join("setup.json"))["approved"],
+        json!(["dependency-graph"])
+    );
+    assert!(
+        stdout(&fixture.run(&["audit", "--focus", "architecture", "--setup", "pause"]))
+            .contains("Paused before assessment")
+    );
+    assert!(
+        !fixture
+            .run(&[
+                "audit",
+                "--focus",
+                "architecture",
+                "--setup",
+                "select",
+                "--select",
+                "unoffered"
+            ])
+            .status
+            .success()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn detects_tools_without_executing_them_and_cleans_failed_setup() {
+    use std::{env, os::unix::fs::PermissionsExt};
+    let fixture = Fixture::new(json!({}));
+    let local = "node_modules/.bin/depcruise";
+    let sentinel = fixture.scratch.path().join("executed");
+    fixture.put(
+        local,
+        format!("#!/bin/sh\ntouch '{}'\n", sentinel.display()),
+    );
+    fs::set_permissions(fixture.repo.join(local), fs::Permissions::from_mode(0o755)).unwrap();
+    let approved = fixture.run(&["audit", "--focus", "architecture", "--setup", "approve"]);
+    assert!(stdout(&approved).contains("dependency-graph (required, detected)"));
+    assert!(!sentinel.exists());
+    let tools = fixture.scratch.path().join("tools");
+    let bin = fixture.scratch.path().join("bin");
+    fs::create_dir(&tools).unwrap();
+    fs::create_dir(&bin).unwrap();
+    let declined =
+        artifacts(&fixture.run(&["audit", "--focus", "architecture", "--setup", "decline"]))
+            .join("setup.json");
+    let plan = artifacts(&approved).join("setup.json");
+    let setup = |file: &Path| {
+        let mut cmd = fixture.command();
+        cmd.arg("setup-tool")
+            .arg("--repo")
+            .arg(&fixture.repo)
+            .arg("--plan")
+            .arg(file)
+            .arg("--tool-dir")
+            .arg(&tools);
+        cmd
+    };
+    assert!(
+        stderr(&setup(&declined).arg("--allow-execution").output().unwrap())
+            .contains("requires an approved")
+    );
+    assert!(stderr(&setup(&plan).output().unwrap()).contains("requires --allow-execution"));
+    assert!(
+        stderr(&setup(&plan).arg("--allow-execution").output().unwrap())
+            .contains("Grant --allow-network")
+    );
+    let path = env::join_paths(
+        std::iter::once(bin.clone()).chain(env::split_paths(&env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    let npm = bin.join("npm");
+    for (body, expected) in [
+        ("#!/bin/sh\nexit 1\n", "installation failed"),
+        (
+            "#!/bin/sh\nprintf '%s\\n' EINTEGRITY >&2\nexit 1\n",
+            "integrity check failed",
+        ),
+        ("#!/bin/sh\nexit 0\n", "verification failed"),
+    ] {
+        fs::write(&npm, body).unwrap();
+        fs::set_permissions(&npm, fs::Permissions::from_mode(0o755)).unwrap();
+        let output = setup(&plan)
+            .args(["--allow-network", "--allow-execution"])
+            .env("PATH", &path)
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(stderr(&output).contains(expected), "{}", stderr(&output));
+    }
+    assert_eq!(fs::read_dir(tools).unwrap().count(), 0);
+    assert!(!fixture.repo.join("package-lock.json").exists());
+}
+
+#[test]
+fn corroborates_graph_edges_and_preserves_allowed_cycles() {
+    let fixture = Fixture::new(json!({}));
+    fixture.put(
+        "core/entry.ts",
+        "import '../infra/db.ts';\nimport '../infra/allowed.ts';\n",
+    );
+    fixture.put("infra/db.ts", "export {};\n");
+    fixture.put("infra/allowed.ts", "import '../core/entry.ts';\n");
+    fixture.put(
+        "manyeyes.architecture.json",
+        json!({"rules":[
+            {"id":"no-infra","from":"core","to":"infra","decision":"deny"},
+            {"id":"exception","from":"core/entry.ts","to":"infra/allowed.ts","decision":"allow"},
+            {"id":"allow-return","from":"infra","to":"core","decision":"allow"}
+        ]})
+        .to_string(),
+    );
+    fixture.commit();
+    let mut data = json!({"schemaVersion":1,"revision":fixture.git(&["rev-parse","HEAD"]),"analyzer":"dependency-cruiser","graph":{"modules":[
+        {"source":"core/entry.ts","dependencies":[{"module":"../infra/db.ts","resolved":"infra/db.ts"},{"module":"../infra/allowed.ts","resolved":"infra/allowed.ts"}]},
+        {"source":"infra/allowed.ts","dependencies":[{"module":"../core/entry.ts","resolved":"core/entry.ts"}]}
+    ]}});
+    let graph = fixture.scratch.path().join("graph.json");
+    fs::write(&graph, data.to_string()).unwrap();
+    let graph_path = graph.to_str().unwrap();
+    for focus in ["architecture", "standard"] {
+        let audit = fixture.run(&["audit", "--focus", focus, "--graph", graph_path]);
+        let artifact = artifacts(&audit).join("architecture.json");
+        assert!(stdout(&audit).contains("confirmed violation** · core/entry.ts:1"));
+        assert_eq!(stdout(&audit).matches("**permitted**").count(), 2);
+        assert!(
+            fixture
+                .run(&[
+                    "validate",
+                    "--graph",
+                    graph_path,
+                    "--artifact",
+                    artifact.to_str().unwrap()
+                ])
+                .status
+                .success()
+        );
+    }
+    data["revision"] = json!("0".repeat(40));
+    fs::write(&graph, data.to_string()).unwrap();
+    assert!(
+        stderr(&fixture.run(&["audit", "--focus", "architecture", "--graph", graph_path]))
+            .contains("this committed revision")
+    );
+}
+
+#[test]
+fn uses_explicit_business_intent_to_distinguish_shared_and_independent_policies() {
+    let fixture = Fixture::new(json!({}));
+    fixture.put("orders.json", r#"{"graceDays":7}"#);
+    fixture.put("renewals.json", r#"{"graceDays":14}"#);
+    let comparisons: Vec<_> = ["shared", "independent", "unknown"]
+        .iter()
+        .map(|kind| {
+            json!({
+                "id":kind,"relationship":kind,
+                "left":{"path":"orders.json","pointer":"/graceDays"},
+                "right":{"path":"renewals.json","pointer":"/graceDays"}
+            })
+        })
+        .collect();
+    fixture.put(
+        "manyeyes.maintainability.json",
+        json!({"comparisons":comparisons}).to_string(),
+    );
+    fixture.commit();
+    for focus in ["standard", "maintainability"] {
+        let audit = fixture.run(&["audit", "--focus", focus]);
+        let output = artifacts(&audit);
+        assert!(stdout(&audit).contains("confirmed divergence** · shared. Sources: orders.json#/graceDays and renewals.json#/graceDays"));
+        assert!(stdout(&audit).contains("not applicable** · independent"));
+        assert!(stdout(&audit).contains("unknown** · unknown"));
+        assert!(
+            fixture
+                .validate(&output.join("maintainability.json"))
+                .status
+                .success()
+        );
+    }
+}
