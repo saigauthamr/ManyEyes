@@ -26,6 +26,12 @@ can use a user-supplied saved dependency graph.
    Pass `--resume <directory>` when the user asks to continue an audit
    and provides its checkpoint directory. Use `--max-activities <number>`
    only when the user asks for an activity limit.
+   When the user explicitly approves, selects, declines or pauses setup,
+   record that decision with the corresponding `manyeyes audit --setup`
+   option. The audit command only records the decision in `setup.json`.
+   In particular, `manyeyes audit --setup approve` does not install,
+   download or execute an analyzer. Tool setup is a separate command
+   with separate permissions.
    Stay in the trusted session. The CLI is the sole tool
    for inspecting the target. Do not run Git commands against it or check
    the remote. The assessment describes the local committed revision.
@@ -33,9 +39,9 @@ can use a user-supplied saved dependency graph.
 3. Relay readiness first, including why evidence was rejected, what is
    missing, and the CLI's setup recommendation when present. Then relay
    the result, revision and report directory. When the CLI is waiting for
-   a setup choice, relay its choices and ask once. Pass a `--setup` choice
-   only after the user gives that choice. Do not run, install, or
-   substitute an analyzer. Include the
+   a setup choice, relay its choices and ask once. Stay on the
+   `manyeyes audit` command surface and report any tool setup as pending.
+   Include the
    evidence location only when the CLI reports an observed declaration.
    For an unknown result, give the CLI's reason.
    A manifest declaration alone supplies no evidence of test execution,
