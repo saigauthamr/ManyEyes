@@ -165,7 +165,7 @@ impl<'a> Readiness<'a> {
                     else { "Use Git to inspect the committed root npm manifest. This can establish a declaration only." },
             });
             capabilities.push(Capability { id: "test-execution", requirement: "optional", resolution: "missing",
-                detail: "Test results are outside this slice. Execution, quality and CI enforcement remain unverified." });
+                detail: "No project tests will run. The delivery assessment can use supplied observations, while test quality remains unverified." });
         }
         if has_graph
             || focus == Focus::Architecture

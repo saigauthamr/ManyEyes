@@ -81,6 +81,31 @@ impl Repo {
         self.git(&["cat-file", "blob", &format!("{revision}:{path}")])
             .map(Some)
     }
+
+    pub fn workflows(&self, revision: &str) -> Result<Vec<String>> {
+        if !is_revision(revision) {
+            bail!("Invalid commit ID.");
+        }
+        let files = self.git(&[
+            "ls-tree",
+            "-r",
+            "-z",
+            "--name-only",
+            revision,
+            "--",
+            ".github/workflows/",
+        ])?;
+        Ok(files
+            .split('\0')
+            .filter(|path| {
+                local_path(path)
+                    && path.strip_prefix(".github/workflows/").is_some_and(|file| {
+                        !file.contains('/') && (file.ends_with(".yml") || file.ends_with(".yaml"))
+                    })
+            })
+            .map(str::to_owned)
+            .collect())
+    }
 }
 
 pub fn is_revision(value: &str) -> bool {

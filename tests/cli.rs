@@ -156,6 +156,75 @@ fn preserves_unknown_and_refuses_repository_output() {
 }
 
 #[test]
+fn traces_delivery_checks_and_distinguishes_failed_jobs_from_merge_enforcement() {
+    let fixture = Fixture::new(json!({"scripts":{"test":"touch executed"}}));
+    fixture.put(".github/workflows/test.yml", "name: CI\non: [pull_request]\njobs:\n  blocking:\n    steps:\n      - run: npm test\n  ignored:\n    steps:\n      - run: npm run test\n        continue-on-error: true\n  expression:\n    continue-on-error: ${{ matrix.experimental }}\n    steps:\n      - run: npm test\n  nested:\n    steps:\n      - run: npm test\n        working-directory: frontend\n");
+    fixture.commit();
+    let revision = fixture.git(&["rev-parse", "HEAD"]);
+    let evidence = fixture.scratch.path().join("hosted.json");
+    let hosted = json!({"schemaVersion":1,"revision":revision,"observations":[
+        {"workflow":".github/workflows/test.yml","job":"blocking","step":0,"runId":"32",
+            "conclusion":"failure","check":"CI / blocking","branch":"main","required":true},
+        {"workflow":".github/workflows/test.yml","job":"ignored","step":0,"runId":"32",
+            "conclusion":"failure","check":"CI / ignored","branch":"main","required":false}
+    ]});
+    fs::write(&evidence, hosted.to_string()).unwrap();
+    let before = fixture.git(&["status", "--porcelain"]);
+    let unsupplied = fixture.run(&["audit", "--focus", "testing"]);
+    assert!(stdout(&unsupplied).contains("Merge enforcement unknown"));
+    for focus in ["standard", "testing"] {
+        let audit = fixture.run(&[
+            "audit",
+            "--focus",
+            focus,
+            "--delivery-evidence",
+            evidence.to_str().unwrap(),
+        ]);
+        let result = artifacts(&audit);
+        let artifact = result.join("delivery.json");
+        let report = fs::read_to_string(result.join("delivery.md")).unwrap();
+        assert!(
+            report.contains(
+                "failure fails job** · .github/workflows/test.yml#/jobs/blocking/steps/0"
+            )
+        );
+        assert!(report.contains("CI / blocking as required for main"));
+        assert!(
+            report
+                .contains("failure tolerated** · .github/workflows/test.yml#/jobs/ignored/steps/0")
+        );
+        assert!(report.contains("CI / ignored as not required for main"));
+        assert!(report.contains(
+            "failure propagation unknown** · .github/workflows/test.yml#/jobs/expression/steps/0"
+        ));
+        assert!(!report.contains("/jobs/nested/"));
+        assert!(
+            fixture
+                .run(&[
+                    "validate",
+                    "--artifact",
+                    artifact.to_str().unwrap(),
+                    "--delivery-evidence",
+                    evidence.to_str().unwrap()
+                ])
+                .status
+                .success()
+        );
+        assert!(!fixture.validate(&artifact).status.success());
+    }
+    fs::write(
+        &evidence,
+        json!({"schemaVersion":1,"revision":"0".repeat(40),"observations":[]}).to_string(),
+    )
+    .unwrap();
+    let stale = fixture.run(&["audit", "--delivery-evidence", evidence.to_str().unwrap()]);
+    assert!(!stale.status.success());
+    assert!(stderr(&stale).contains("match the assessed revision"));
+    assert!(!fixture.repo.join("executed").exists());
+    assert_eq!(fixture.git(&["status", "--porcelain"]), before);
+}
+
+#[test]
 fn rechecks_current_stale_and_incompatible_assessments() {
     let fixture = Fixture::new(json!({"scripts":{"test":"node --test"}}));
     let initial = fixture.run(&["audit", "--focus", "testing"]);

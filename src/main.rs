@@ -1,4 +1,5 @@
 mod checks;
+mod delivery;
 mod process;
 mod readiness;
 mod repo;
@@ -34,6 +35,8 @@ enum Command {
         artifact: PathBuf,
         #[arg(long)]
         graph: Option<PathBuf>,
+        #[arg(long)]
+        delivery_evidence: Option<PathBuf>,
     },
     #[command(about = "Install or verify an approved analyzer outside the target")]
     SetupTool {
@@ -64,6 +67,8 @@ struct Audit {
     select: Option<String>,
     #[arg(long)]
     graph: Option<PathBuf>,
+    #[arg(long)]
+    delivery_evidence: Option<PathBuf>,
 }
 
 fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
@@ -95,10 +100,14 @@ fn audit(options: Audit) -> Result<()> {
         setup,
         select,
         graph,
+        delivery_evidence,
     } = options;
     let repo = Repo::open(&repo)?;
     if !focus.testing() && reuse.is_some() {
         bail!("--reuse expects testing evidence. Use --graph for a saved dependency graph.");
+    }
+    if !focus.testing() && delivery_evidence.is_some() {
+        bail!("Use standard or testing scope for delivery evidence.");
     }
     if !matches!(focus, Focus::Standard | Focus::Architecture) && graph.is_some() {
         bail!("Use standard or architecture scope for a graph.");
@@ -109,6 +118,7 @@ fn audit(options: Audit) -> Result<()> {
         "Choose a temporary directory outside the target worktree.",
     )?;
     let revision = repo.head()?;
+    let hosted = load_delivery_evidence(&repo, delivery_evidence.as_deref())?;
     let graph = graph
         .map(|path| {
             let source = external(
@@ -147,6 +157,15 @@ fn audit(options: Audit) -> Result<()> {
             emit(&output, checks::architecture(&repo, &revision, &graph)?)?;
         }
         if let Some(testing) = testing {
+            emit(
+                &output,
+                delivery::assess(
+                    &repo,
+                    &revision,
+                    testing.data["result"]["status"] == "observed",
+                    hosted.as_ref(),
+                )?,
+            )?;
             emit(&output, testing)?;
         }
     }
@@ -154,7 +173,24 @@ fn audit(options: Audit) -> Result<()> {
     Ok(())
 }
 
-fn validate(repo: &Path, artifact: &Path, graph: Option<&Path>) -> Result<()> {
+fn load_delivery_evidence(repo: &Repo, path: Option<&Path>) -> Result<Option<serde_json::Value>> {
+    path.map(|path| {
+        let path = external(
+            repo,
+            path,
+            "Supply delivery evidence saved outside the target worktree.",
+        )?;
+        read_json(&path, LIMIT)
+    })
+    .transpose()
+}
+
+fn validate(
+    repo: &Path,
+    artifact: &Path,
+    graph: Option<&Path>,
+    delivery_evidence: Option<&Path>,
+) -> Result<()> {
     let repo = Repo::open(repo)?;
     let artifact = external(
         &repo,
@@ -166,8 +202,8 @@ fn validate(repo: &Path, artifact: &Path, graph: Option<&Path>) -> Result<()> {
         .as_str()
         .filter(|value| is_revision(value))
         .context("Expected a versioned assessment with a Git revision.")?;
-    let (expected, label, failure) = match (given["criterion"].as_str(), graph) {
-        (Some(checks::ARCHITECTURE), Some(path)) => {
+    let (expected, label, failure) = match (given["criterion"].as_str(), graph, delivery_evidence) {
+        (Some(checks::ARCHITECTURE), Some(path), None) => {
             let path = external(
                 &repo,
                 path,
@@ -180,17 +216,27 @@ fn validate(repo: &Path, artifact: &Path, graph: Option<&Path>) -> Result<()> {
                 "The architecture assessment disagrees with graph or Git evidence.",
             )
         }
-        (Some(checks::MAINTAINABILITY), None) => (
+        (Some(checks::MAINTAINABILITY), None, None) => (
             checks::maintainability(&repo, revision)?,
             "Maintainability",
             "The maintainability assessment disagrees with Git evidence.",
         ),
-        (Some(checks::TESTING), None) => (
+        (Some(checks::TESTING), None, None) => (
             checks::testing(&repo, revision)?,
             "Assessment",
             "The assessment or report disagrees with Git evidence.",
         ),
-        _ => bail!("Unknown criterion or missing architecture graph."),
+        (Some(delivery::CRITERION), None, evidence) => {
+            let evidence = load_delivery_evidence(&repo, evidence)?;
+            let declaration =
+                checks::testing(&repo, revision)?.data["result"]["status"] == "observed";
+            (
+                delivery::assess(&repo, revision, declaration, evidence.as_ref())?,
+                "Delivery",
+                "The delivery assessment disagrees with Git or supplied delivery evidence.",
+            )
+        }
+        _ => bail!("Unknown criterion or incompatible evidence options."),
     };
     let report = artifact
         .parent()
@@ -215,7 +261,13 @@ fn main() -> Result<()> {
             repo,
             artifact,
             graph,
-        } => validate(&repo, &artifact, graph.as_deref()),
+            delivery_evidence,
+        } => validate(
+            &repo,
+            &artifact,
+            graph.as_deref(),
+            delivery_evidence.as_deref(),
+        ),
         Command::SetupTool {
             repo,
             plan,

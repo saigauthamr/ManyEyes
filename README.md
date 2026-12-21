@@ -142,6 +142,24 @@ An independent relationship excludes the pair, and missing intent or
 source evidence produces an unknown result. This check does not infer
 business intent from superficial code similarity.
 
+### Trace test checks in delivery
+
+A standard or focused testing audit follows a declared root npm test
+command into direct `npm test` or `npm run test` steps in committed GitHub
+Actions workflows. The delivery report distinguishes failures that fail
+the job, failures the workflow tolerates, and effects that depend on an
+expression or explicit shell. It records merge enforcement as unknown
+unless you supply settings for the check.
+
+To include saved hosted observations, pass `--delivery-evidence PATH`.
+The JSON file lives outside the target and includes `schemaVersion: 1`,
+the audited `revision`, and an `observations` array. Each entry identifies
+the `workflow` path, `job` key and zero-based `step` index. Provide
+`runId` and `conclusion` for a saved step result, or `branch`, `check`
+and boolean `required` for saved enforcement settings. Validate
+`delivery.json` with the same `--delivery-evidence` file when used.
+ManyEyes does not query hosted systems or run project scripts.
+
 The command prints the scope, result, revision and local report directory.
 The default report directory is under the system temporary directory.
 Export a copy if you want to keep it beyond system cleanup. To verify the

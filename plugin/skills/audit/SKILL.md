@@ -20,6 +20,9 @@ can use a user-supplied saved dependency graph.
    the user supplies a prior testing assessment. Quote paths as literal
    shell arguments. Pass `--graph <path>` only when the user supplies a
    saved graph.
+   Pass `--delivery-evidence <path>` only when the user supplies hosted
+   observations. Keep test declarations, observed failures, and merge
+   enforcement distinct when relaying the report.
    Stay in the trusted session. The CLI is the sole tool
    for inspecting the target. Do not run Git commands against it or check
    the remote. The assessment describes the local committed revision.
