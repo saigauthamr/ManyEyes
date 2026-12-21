@@ -359,7 +359,7 @@ impl<'a> Readiness<'a> {
             };
             let _ = writeln!(out, "{message}");
             if self.focus == Focus::Architecture && setup.graph_offered() {
-                out.push_str("Architecture assessment stopped after preflight. No graph-based findings were produced.\n");
+                out.push_str("Graph checks remain unavailable. After a decision the built-in source sample can show direct imports only.\n");
             }
         }
         out

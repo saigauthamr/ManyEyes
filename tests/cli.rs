@@ -242,6 +242,47 @@ fn source_requests_are_scoped_to_preflight_revision_and_focus() {
 }
 
 #[test]
+fn direct_map_survives_decline_without_claiming_graph_coverage() {
+    let f = Fixture::new(json!({}));
+    f.put("tsconfig.json", "{}");
+    f.put("ui/sale.ts","// import './fake';\nimport {read} from '../storage';\nexport const sale = () => read() * 0.9;");
+    f.put(
+        "storage.ts",
+        "import {ready} from './gateway';\nexport const read = () => ready() ? 100 : 0;",
+    );
+    f.put("gateway.ts","import {read} from './storage';\nexport const ready = () => true;\nexport const price = () => read();");
+    f.put(
+        "docs/design.md",
+        "The gateway and storage cycle is permitted for initialization.",
+    );
+    f.put("docs/architecture.md", "UI must use the gateway.");
+    f.commit();
+    let waiting = artifacts(&f.run(&["audit"]));
+    assert!(!waiting.join("components.json").exists());
+    for focus in ["standard", "architecture"] {
+        let result = f.run(&["audit", "--setup", "decline", "--focus", focus]);
+        let dir = artifacts(&result);
+        assert!(stdout(&result).contains("graph completeness unknown"));
+        let map = read(&dir.join("components.json"));
+        let edges = map["directImports"].as_array().unwrap();
+        assert_eq!(edges.len(), 3);
+        assert_eq!(edges[2]["from"], "ui/sale.ts");
+        assert_eq!(edges[2]["line"], 2);
+        assert_eq!(edges[2]["to"], "storage.ts");
+        assert_eq!(edges[1]["to"], edges[0]["from"]);
+        assert_eq!(edges[0]["to"], edges[1]["from"]);
+        assert!(!dir.join("architecture.json").exists());
+    }
+    f.put("storage.js", "export const read = () => 50;");
+    f.commit();
+    let dir = artifacts(&f.run(&["audit", "--setup", "decline"]));
+    assert_eq!(
+        read(&dir.join("components.json"))["unresolvedOrOmittedImports"],
+        2
+    );
+}
+
+#[test]
 fn policy_authority_is_bound_to_supplied_files_and_revision() {
     let f = Fixture::new(json!({}));
     let bare = f.run(&["audit"]);

@@ -364,14 +364,25 @@ fn source_line(blob: &str, source: &str, target: &str, specifier: &str) -> Optio
     {
         return None;
     }
+    static_imports(blob, source)
+        .into_iter()
+        .find_map(|(name, line)| (name == specifier).then_some(line))
+}
+
+pub fn static_imports<'a>(blob: &'a str, source: &str) -> Vec<(&'a str, usize)> {
+    let mut imports = Vec::new();
     let mut parser = tree_sitter::Parser::new();
     let language = if source.ends_with(".tsx") || source.ends_with(".jsx") {
         tree_sitter_typescript::LANGUAGE_TSX
     } else {
         tree_sitter_typescript::LANGUAGE_TYPESCRIPT
     };
-    parser.set_language(&language.into()).ok()?;
-    let tree = parser.parse(blob, None)?;
+    if parser.set_language(&language.into()).is_err() {
+        return imports;
+    }
+    let Some(tree) = parser.parse(blob, None) else {
+        return imports;
+    };
     let root = tree.root_node();
     let mut cursor = root.walk();
     for statement in root.named_children(&mut cursor) {
@@ -389,11 +400,10 @@ fn source_line(blob: &str, source: &str, target: &str, specifier: &str) -> Optio
         if let Some(raw) = raw
             .strip_prefix(['\'', '"'])
             .and_then(|raw| raw.strip_suffix(['\'', '"']))
-            && raw == specifier
             && !raw.contains('\\')
         {
-            return Some(literal.start_position().row + 1);
+            imports.push((raw, literal.start_position().row + 1));
         }
     }
-    None
+    imports
 }

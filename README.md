@@ -83,6 +83,16 @@ up to eight supplied and eight committed Markdown documents, 64 KiB and
 24 eligible lines per document. Withheld lines and omissions indicate
 incomplete coverage. Changing supplied content requires a fresh assessment.
 
+## Trace component boundaries
+
+After preflight, standard and architecture audits save a source sample in
+`components.json`. The built-in parser checks direct relative imports and
+re-exports in up to 32 JS/TS files (256 KiB total, 48 edges). Ambiguous
+destinations remain unresolved. The sample can support a bounded trace
+when graph collection is declined. The harness checks the entry point,
+responsibilities, permitted cycles, intent and change impact. A sampled
+edge alone cannot establish a boundary violation.
+
 ## Approve graph collection in the same audit
 
 For a fresh graph, start the audit in the trusted terminal outside the

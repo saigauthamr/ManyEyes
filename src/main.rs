@@ -1,4 +1,5 @@
 mod checks;
+mod components;
 mod delivery;
 mod evidence;
 mod host;
@@ -341,6 +342,9 @@ fn audit(options: Audit) -> Result<()> {
     if !setup.waiting() {
         if max_activities != Some(0) {
             policy::collect(&repo, &revision, &settings.guidance, &output)?;
+            if matches!(settings.focus, Focus::Standard | Focus::Architecture) {
+                components::map(&repo, &revision, &output)?;
+            }
         }
         let completed = session.completed(Activity::Declaration);
         session.run(
