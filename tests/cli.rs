@@ -550,6 +550,55 @@ fn resumes_failed_activities_and_rejects_changed_external_inputs() {
 }
 
 #[test]
+fn traces_wrapped_tests_cargo_assertions_and_transitive_engine_owners() {
+    let f = Fixture::new(
+        json!({"scripts":{"test":"npm run verify","verify":"node --test"},"engines":{"node":">=18"}}),
+    );
+    f.put(
+        "package-lock.json",
+        json!({"packages":{"node_modules/dep":{"engines":{"node":">=24"}}}}).to_string(),
+    );
+    f.put("core/Cargo.toml", "[package]\nname='core'\nversion='0.1.0'");
+    f.put(
+        "core/tests/sum.rs",
+        "#[test]\nfn sum() { assert_eq!(core::add(2,3),5); }",
+    );
+    f.put("core/src/lib.rs", "pub fn add(x:i32,y:i32)->i32{x+y}");
+    f.put("sum.test.js", "assert.equal(add(2,3), add(2,3));");
+    f.commit();
+    let result = f.run(&["audit", "--focus", "testing"]);
+    let dir = artifacts(&result);
+    let data = read(&dir.join("quality.json"));
+    let entries = data["evidence"].as_array().unwrap();
+    assert!(
+        entries
+            .iter()
+            .any(|e| e["path"] == "core/tests/sum.rs" && e["line"] == 2)
+    );
+    assert!(
+        entries
+            .iter()
+            .any(|e| e["testChain"][1]["command"] == "node --test")
+    );
+    assert!(
+        entries
+            .iter()
+            .any(|e| e["nodeEngine"] == ">=24" && e["declaringPackage"] == "node_modules/dep")
+    );
+    assert!(
+        !entries
+            .iter()
+            .any(|e| e["nodeEngine"] == ">=24" && e["declaringPackage"] == "")
+    );
+    assert!(stdout(&result).contains("Possible self-comparison"));
+    f.put("sum.test.js", "assert.equal(add(2,3), 5);");
+    f.commit();
+    let clean = f.run(&["audit"]);
+    assert!(!stdout(&clean).contains("self-comparison"));
+    assert!(stdout(&clean).contains("expected 5"));
+}
+
+#[test]
 fn traces_delivery_checks_and_distinguishes_failed_jobs_from_merge_enforcement() {
     let fixture = Fixture::new(json!({"scripts":{"test":"touch executed"}}));
     fixture.put(".github/workflows/test.yml", "name: CI\non: [pull_request]\njobs:\n  blocking:\n    steps:\n      - run: npm test\n  ignored:\n    steps:\n      - run: npm run test\n        continue-on-error: true\n  expression:\n    continue-on-error: ${{ matrix.experimental }}\n    steps:\n      - run: npm test\n  nested:\n    steps:\n      - run: npm test\n        working-directory: frontend\n");

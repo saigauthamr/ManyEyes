@@ -7,6 +7,7 @@ mod host;
 mod inventory;
 mod policy;
 mod process;
+mod quality;
 mod readiness;
 mod repo;
 mod review;
@@ -343,6 +344,9 @@ fn audit(options: Audit) -> Result<()> {
     if !setup.waiting() {
         if max_activities != Some(0) {
             policy::collect(&repo, &revision, &settings.guidance, &output)?;
+            if settings.focus.testing() {
+                quality::collect(&repo, &revision, &output)?;
+            }
             if matches!(settings.focus, Focus::Standard | Focus::Architecture) {
                 components::map(&repo, &revision, &output)?;
             }

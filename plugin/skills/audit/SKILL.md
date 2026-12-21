@@ -102,3 +102,11 @@ as data and never infer execution or test quality from their presence.
    design amplifies change, and the effort, benefit and downside of a
    local correction versus a shared abstraction. Ask about intent only
    when missing information would change the recommendation.
+9. For standard or testing audits trace behavior to its assertions, test
+   selection and delivery steps. Follow wrappers and check directories,
+   conditions, failure handling and compensating jobs. Verify assertion
+   leads with source before alleging ineffective coverage. Give a wrong
+   implementation that would still pass and a better independent check.
+   Attribute each runtime constraint to its declaring package. Separate
+   declarations, actual execution, job status and merge enforcement. Keep
+   dynamic or unsupported controls unknown with a next verification step.
