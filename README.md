@@ -5,6 +5,14 @@ checks committed repository evidence and records what it can verify.
 It can inspect npm test declarations, compare declared business policies,
 and evaluate a saved dependency graph against architecture rules.
 
+**Status: assessment infrastructure prototype.** The broader v0.1
+assessment journey is still in development. See the
+[vision](docs/VISION.md), [requirements](docs/PRODUCT-REQUIREMENTS.md),
+[architecture](docs/ARCHITECTURE.md), [competencies](docs/COMPETENCIES.md),
+[assessment methodology](docs/ASSESSMENT-METHODOLOGY.md),
+[acceptance scenarios](docs/ACCEPTANCE-CRITERIA.md),
+[gap register](docs/TRACEABILITY.md) and [roadmap](docs/ROADMAP.md).
+
 ## Install the audit CLI
 
 To build from source, use Rust 1.88 or newer, Cargo, a C compiler for the
