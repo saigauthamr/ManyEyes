@@ -2,5 +2,5 @@
   "name": "manyeyes-analyzer-cache",
   "private": true,
   "version": "1.0.0",
-  "dependencies": { "dependency-cruiser": "18.9.1" }
+  "dependencies": { "dependency-cruiser": "18.9.1", "typescript": "5.9.3" }
 }

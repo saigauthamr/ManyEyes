@@ -9,7 +9,7 @@ use clap::Args;
 use serde_json::{Value, json};
 use std::path::Path;
 
-#[derive(Args)]
+#[derive(Args, Default)]
 pub struct Request {
     #[arg(long, conflicts_with = "excerpt")]
     search: Option<String>,

@@ -705,6 +705,45 @@ fn offers_setup_only_for_material_gaps_and_preserves_choices() {
 
 #[cfg(unix)]
 #[test]
+fn host_declines_incomplete_grants_and_keeps_the_refusal() {
+    use std::{io::Write, process::Stdio};
+    let f = Fixture::new(json!({}));
+    f.put("tsconfig.json", "{}");
+    f.put("app.ts", "import './other';");
+    f.commit();
+    for answer in [
+        "network execute analyze",
+        "install execute analyze",
+        "install network analyze",
+        "install network execute",
+        "decline",
+    ] {
+        let mut child = f
+            .command()
+            .args(["audit", "--host", "--focus", "architecture", "--repo"])
+            .arg(&f.repo)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        writeln!(child.stdin.take().unwrap(), "{answer}").unwrap();
+        let result = child.wait_with_output().unwrap();
+        let dir = artifacts(&result);
+        assert_eq!(
+            read(&dir.join("setup.json"))["declined"],
+            json!(["dependency-graph"])
+        );
+        assert!(!dir.join("graph-consent.json").exists());
+        assert!(!dir.join("architecture.json").exists());
+        let later = f.run(&["audit", "--host", "--resume", dir.to_str().unwrap()]);
+        assert!(later.status.success());
+        assert!(!stdout(&later).contains("Enter all"));
+        assert!(stdout(&later).contains("coverage is reduced"));
+    }
+}
+
+#[test]
 fn detects_tools_without_executing_them_and_cleans_failed_setup() {
     use std::{env, os::unix::fs::PermissionsExt};
     let fixture = Fixture::new(json!({}));

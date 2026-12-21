@@ -174,6 +174,12 @@ pub fn verify_report(kind: &str, data: &Value) -> Result<()> {
         "Report payload changed"
     );
     if kind == "graph" {
+        if data.get("recipe").is_some() {
+            anyhow::ensure!(
+                data["recipe"] == crate::tool::recipe(),
+                "Analyzer recipe changed"
+            );
+        }
         anyhow::ensure!(
             data[field]["modules"]
                 .as_array()

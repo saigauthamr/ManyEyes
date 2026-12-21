@@ -1,6 +1,7 @@
 mod checks;
 mod delivery;
 mod evidence;
+mod host;
 mod inventory;
 mod process;
 mod readiness;
@@ -67,8 +68,12 @@ enum Command {
     },
 }
 
-#[derive(Args)]
+#[derive(Args, Default)]
 struct Audit {
+    #[arg(long, help="Resolve graph consent in this trusted terminal before investigation", conflicts_with_all=["setup","select","search","excerpt"])]
+    host: bool,
+    #[arg(long, value_enum, requires = "host")]
+    harness: Option<host::Harness>,
     #[command(flatten)]
     source: source::Request,
     #[arg(long)]
@@ -107,6 +112,8 @@ fn external(repo: &Repo, path: &Path, message: &str) -> Result<PathBuf> {
 
 fn audit(options: Audit) -> Result<()> {
     let Audit {
+        host,
+        harness,
         source,
         repo,
         focus,
@@ -126,6 +133,9 @@ fn audit(options: Audit) -> Result<()> {
         );
     }
     let repo = Repo::open(&repo)?;
+    if host && env::current_dir()?.starts_with(&repo.0) {
+        bail!("Start the host audit from a trusted directory outside the assessed worktree.");
+    }
     let revision = repo.head()?;
     let inventory = inventory::Inventory::discover(&repo, &revision)?;
     let (output, mut session) = if let Some(resume) = resume {
@@ -304,12 +314,15 @@ fn audit(options: Audit) -> Result<()> {
         }
         return source.collect(&repo, &revision, settings.focus, &output);
     }
-    let coverage = readiness.report(&setup);
+    let coverage = readiness.report(&setup, host && setup.graph_offered());
     println!("{coverage}");
     write_json(&output.join("readiness.json"), &readiness)?;
     write_json(&output.join("setup.json"), &setup)?;
     replace(&output.join("coverage.md"), coverage)?;
     session.save(&output)?;
+    if host && setup.waiting() && setup.graph_offered() {
+        return host::resolve(&repo, &revision, &output, session, max_activities, harness);
+    }
     session.describe();
     if !setup.waiting() {
         let completed = session.completed(Activity::Declaration);
@@ -348,6 +361,11 @@ fn audit(options: Audit) -> Result<()> {
         }
     }
     println!("Artifacts saved to {}", output.display());
+    if let Some(harness) = harness {
+        if !setup.waiting() && !session.has_work() {
+            harness.start(&repo, &output)?;
+        }
+    }
     Ok(())
 }
 
@@ -509,8 +527,14 @@ fn main() -> Result<()> {
             allow_network,
         } => {
             let repo = Repo::open(&repo)?;
-            let (path, reused) =
-                tool::install(&repo, &plan, &tool_dir, allow_network, allow_execution)?;
+            let (path, reused) = tool::install(
+                &repo,
+                &plan,
+                &tool_dir,
+                allow_network,
+                allow_execution,
+                false,
+            )?;
             println!(
                 "{} verified dependency-cruiser at {}",
                 if reused { "Reused" } else { "Installed" },

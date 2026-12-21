@@ -68,6 +68,9 @@ pub struct Setup<'a> {
 }
 
 impl Setup<'_> {
+    pub fn graph_offered(&self) -> bool {
+        self.offered.contains(&"dependency-graph")
+    }
     pub fn waiting(&self) -> bool {
         matches!(self.choice, "awaiting-choice" | "pause")
     }
@@ -285,7 +288,7 @@ impl<'a> Readiness<'a> {
         })
     }
 
-    pub fn report(&self, setup: &Setup) -> String {
+    pub fn report(&self, setup: &Setup, host: bool) -> String {
         use std::fmt::Write;
         let focus = self.focus.to_possible_value().expect("known focus");
         let mut out = format!(
@@ -322,6 +325,12 @@ impl<'a> Readiness<'a> {
             if setup.offered.contains(&"dependency-graph") {
                 out.push_str("\n## Dependency graph setup\n\nThe private session cache stores dependency-cruiser 18.9.1. npm receives pinned package requests and connection metadata. Analysis stays local. No license fee. Time and disk requirements unknown. Installation, network, analyzer execution and source analysis require separate grants.\n");
             }
+            if host && setup.waiting() {
+                out.push_str(
+                    "Use the foreground grant prompt below. No setup runs before consent.\n",
+                );
+                return out;
+            }
             if setup.waiting() {
                 let _ = writeln!(
                     out,
@@ -349,7 +358,7 @@ impl<'a> Readiness<'a> {
                 _ => "Waiting for your choice before assessment.",
             };
             let _ = writeln!(out, "{message}");
-            if self.focus == Focus::Architecture {
+            if self.focus == Focus::Architecture && setup.graph_offered() {
                 out.push_str("Architecture assessment stopped after preflight. No graph-based findings were produced.\n");
             }
         }

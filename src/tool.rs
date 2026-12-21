@@ -15,6 +15,10 @@ const MANIFEST: &[u8] = include_bytes!("../tooling/dependency-cruiser/package.js
 const LOCK: &[u8] = include_bytes!("../tooling/dependency-cruiser/lock.json");
 pub const VERSION: &str = "18.9.1";
 
+pub fn recipe() -> String {
+    hash(LOCK)
+}
+
 fn sanitized(cmd: &mut Command) {
     for (key, _) in env::vars_os() {
         let lower = key.to_string_lossy().to_ascii_lowercase();
@@ -29,7 +33,7 @@ fn sanitized(cmd: &mut Command) {
     }
 }
 
-fn verify(install: &Path, base: &Path) -> Result<()> {
+fn verify(install: &Path, base: &Path, isolated: bool) -> Result<()> {
     let check = || -> Result<()> {
         let probe = tempfile::Builder::new()
             .prefix(".probe-")
@@ -45,30 +49,37 @@ fn verify(install: &Path, base: &Path) -> Result<()> {
         if manifest["version"] != VERSION {
             bail!("Analyzer version mismatch.");
         }
-        fs::write(probe.path().join("entry.js"), "import './leaf.js';\n")?;
-        fs::write(probe.path().join("leaf.js"), "export {};\n")?;
-        let mut node = Command::new("node");
-        sanitized(&mut node);
-        let output = run(
-            node.current_dir(probe.path()).arg(executable).args([
+        fs::write(
+            probe.path().join("entry.ts"),
+            "import { n } from './leaf';\nexport const total: number = n;\n",
+        )?;
+        fs::write(
+            probe.path().join("leaf.ts"),
+            "export const n: number = 1;\n",
+        )?;
+        let mut node = if isolated {
+            crate::host::isolated(install, probe.path())?
+        } else {
+            let mut cmd = Command::new("node");
+            sanitized(&mut cmd);
+            cmd.current_dir(probe.path()).arg(executable).args([
                 "--no-config",
                 "--output-type",
                 "json",
-                "entry.js",
-            ]),
-            20,
-            4 * LIMIT,
-        )?;
+            ]);
+            cmd
+        };
+        let output = run(node.arg("entry.ts"), 20, 4 * LIMIT)?;
         if !output.status.success() {
             bail!("Analyzer probe could not run.");
         }
         let graph: Value = serde_json::from_slice(&output.stdout)?;
         let found = graph["modules"].as_array().is_some_and(|modules| {
             modules.iter().any(|module| {
-                module["source"] == "entry.js"
+                module["source"] == "entry.ts"
                     && module["dependencies"]
                         .as_array()
-                        .is_some_and(|edges| edges.iter().any(|edge| edge["resolved"] == "leaf.js"))
+                        .is_some_and(|edges| edges.iter().any(|edge| edge["resolved"] == "leaf.ts"))
             })
         });
         if !found {
@@ -85,6 +96,7 @@ pub fn install(
     base: &Path,
     network: bool,
     execution: bool,
+    isolated: bool,
 ) -> Result<(PathBuf, bool)> {
     let source = plan.canonicalize()?;
     if source.starts_with(&repo.0) {
@@ -120,7 +132,7 @@ pub fn install(
         if destination.canonicalize()? != destination {
             bail!("Use a regular analyzer cache directory.");
         }
-        verify(&destination, &base)?;
+        verify(&destination, &base, isolated)?;
         return Ok((destination, true));
     }
     if !network {
@@ -167,7 +179,7 @@ pub fn install(
             "Pinned package installation failed. Retry setup with approval, choose equivalent evidence, exclude, or pause."
         ),
     }
-    verify(path, &base)?;
+    verify(path, &base, isolated)?;
     if cache.exists() {
         fs::remove_dir_all(cache)?;
     }

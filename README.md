@@ -68,6 +68,36 @@ granting write access to additional temporary directories. This setup
 was verified with Codex CLI 0.177.4 on Linux. If it cannot run in your
 environment, use the installed CLI directly from the trusted session.
 
+## Approve graph collection in the same audit
+
+For a fresh graph, start the audit in the trusted terminal outside the
+target and before entering the sandbox. Use the installed CLI and skill
+from above. On Linux this path requires Bubblewrap with user namespaces,
+npm and a supported Node.js runtime that works inside the namespace.
+Use a private report directory inside the trusted session.
+
+```bash
+mkdir -p -m 700 reports
+TMPDIR="$PWD/reports" manyeyes audit --repo /absolute/path/to/repo --host --harness codex
+```
+
+For Claude Code export `MANYEYES_PLUGIN="$manyeyes_source/plugin"` and use
+`--harness claude`. Omit the harness option to stay in the CLI. To continue
+a waiting checkpoint, include `--resume /absolute/path/to/checkpoint`.
+Read the scope before entering `all` in the trusted terminal. The four
+grants cover temporary installation, npm network access, an isolated
+TypeScript probe and offline source analysis. Withhold any one to continue
+without a graph, or enter `pause`. Only approve from a trusted shell with
+trusted tools on PATH. Never pipe target or model output into this prompt.
+
+The helper excludes project configuration and links, limits source copies
+to 256 files and 8 MiB, and discards the installation after collection.
+It saves graph-input.json alongside the audit and resumes automatically.
+The same private report root supports offline reuse. Failed or incomplete
+collection stays unknown. Retry with fresh grants, supply a verified graph
+in a new audit, or resume with `--setup decline`. See the [isolation
+decision](docs/adr/0003-hosted-graph-collection.md).
+
 ## Read and verify the result
 
 The CLI reads the committed root manifest from Git without invoking project
