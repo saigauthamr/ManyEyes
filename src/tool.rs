@@ -175,9 +175,12 @@ pub fn install(
         Ok(output) if String::from_utf8_lossy(&output.stderr).contains("EINTEGRITY") => bail!(
             "Package integrity check failed. Retry setup with approval, choose equivalent evidence, exclude, or pause."
         ),
-        _ => bail!(
-            "Pinned package installation failed. Retry setup with approval, choose equivalent evidence, exclude, or pause."
-        ),
+        _ => {
+            crate::process::check()?;
+            bail!(
+                "Pinned package installation failed. Retry setup with approval, choose equivalent evidence, exclude, or pause."
+            )
+        }
     }
     verify(path, &base, isolated)?;
     if cache.exists() {

@@ -25,8 +25,14 @@ pub enum Harness {
     Claude,
 }
 
+pub struct Limits {
+    pub seconds: u64,
+    pub activities: usize,
+    pub usd: Option<f64>,
+}
+
 impl Harness {
-    pub fn start(self, repo: &Repo, output: &Path) -> Result<()> {
+    pub fn start(self, repo: &Repo, output: &Path, max_usd: Option<f64>) -> Result<String> {
         let task = format!(
             "Continue the existing ManyEyes assessment of {:?} via manyeyes audit --repo <target> --resume {:?}. Use its saved decisions and evidence. Inspect the target only through manyeyes audit. Explain what to address first.",
             repo.0, output
@@ -62,6 +68,9 @@ impl Harness {
                 let plugin = env::var_os("MANYEYES_PLUGIN")
                     .context("Set MANYEYES_PLUGIN to the trusted plugin path.")?;
                 let mut c = Command::new("claude");
+                let cap = max_usd.unwrap_or(0.50);
+                println!("Claude session budget: USD {cap:.2}");
+                c.arg("--max-budget-usd").arg(cap.to_string());
                 c.arg("--plugin-dir")
                     .arg(plugin)
                     .args([
@@ -76,11 +85,17 @@ impl Harness {
                 c
             }
         };
+        let result = run(&mut cmd, 86400, 4 * LIMIT)?;
         ensure!(
-            cmd.status()?.success(),
+            result.status.success(),
             "Harness failed. Resume from the printed audit directory."
         );
-        Ok(())
+        let text = String::from_utf8(result.stdout)?;
+        ensure!(
+            !text.trim().is_empty(),
+            "Harness returned no synthesis. Resume from the saved checkpoint."
+        );
+        Ok(text)
     }
 }
 
@@ -89,7 +104,7 @@ pub fn resolve(
     revision: &str,
     output: &Path,
     mut session: Session,
-    max_activities: Option<usize>,
+    limits: Limits,
     harness: Option<Harness>,
 ) -> Result<()> {
     println!(
@@ -100,8 +115,7 @@ pub fn resolve(
         revision
     );
     io::stdout().flush()?;
-    let mut answer = String::new();
-    io::stdin().read_line(&mut answer)?;
+    let answer = crate::process::answer()?;
     let required = ["install", "network", "execute", "analyze"];
     let mut grants: BTreeSet<_> = answer.split_whitespace().collect();
     if grants == BTreeSet::from(["all"]) {
@@ -124,7 +138,9 @@ pub fn resolve(
             resume: Some(output.into()),
             setup,
             harness,
-            max_activities,
+            max_activities: Some(limits.activities),
+            max_seconds: limits.seconds,
+            max_usd: limits.usd,
             ..Default::default()
         })
     };

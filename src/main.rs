@@ -74,6 +74,10 @@ enum Command {
 
 #[derive(Args, Default)]
 struct Audit {
+    #[arg(long, value_parser=clap::value_parser!(u64).range(1..=86400),default_value_t=180)]
+    max_seconds: u64,
+    #[arg(long, requires = "harness")]
+    max_usd: Option<f64>,
     #[arg(long, help = "External mandatory Markdown standard, repeatable")]
     standard: Vec<PathBuf>,
     #[arg(
@@ -123,6 +127,8 @@ fn external(repo: &Repo, path: &Path, message: &str) -> Result<PathBuf> {
 
 fn audit(options: Audit) -> Result<()> {
     let Audit {
+        max_seconds,
+        max_usd,
         standard,
         exception,
         host,
@@ -138,6 +144,20 @@ fn audit(options: Audit) -> Result<()> {
         resume,
         max_activities,
     } = options;
+    process::start(max_seconds);
+    if max_usd.is_some_and(|cap| {
+        !cap.is_finite() || cap <= 0.0 || !matches!(harness, Some(host::Harness::Claude))
+    }) {
+        bail!(
+            "A positive dollar cap requires --harness claude. Codex has no enforceable dollar or token meter here. Use --max-seconds and --max-activities instead."
+        );
+    }
+    let budget = max_activities.unwrap_or(12);
+    if !source.active() {
+        println!(
+            "Budget per invocation: {max_seconds}s, {budget} new activities. Token meter unavailable. External sessions control their own spend."
+        );
+    }
     if source.active()
         && (resume.is_none() || setup.is_some() || select.is_some() || max_activities.is_some())
     {
@@ -324,6 +344,7 @@ fn audit(options: Audit) -> Result<()> {
         .join("\n");
     let setup = readiness.setup(settings.setup, settings.select.as_deref())?;
     if source.active() {
+        process::check()?;
         if setup.waiting() {
             bail!(
                 "Source evidence unknown. Resolve the pending preflight choice before investigation."
@@ -337,49 +358,54 @@ fn audit(options: Audit) -> Result<()> {
     write_json(&output.join("setup.json"), &setup)?;
     replace(&output.join("coverage.md"), coverage)?;
     session.save(&output)?;
+    println!("Checkpoint directory: {}", output.display());
+    let mut remaining = budget;
     if host && setup.waiting() && setup.graph_offered() {
-        return host::resolve(&repo, &revision, &output, session, max_activities, harness);
+        if budget == 0 {
+            println!(
+                "Paused at the activity budget.\nArtifacts saved to {}",
+                output.display()
+            );
+            return Ok(());
+        }
+        return host::resolve(
+            &repo,
+            &revision,
+            &output,
+            session,
+            host::Limits {
+                activities: budget - 1,
+                seconds: max_seconds,
+                usd: max_usd,
+            },
+            harness,
+        );
     }
     session.describe();
     if !setup.waiting() {
-        if max_activities != Some(0) {
-            policy::collect(&repo, &revision, &settings.guidance, &output)?;
-            if settings.focus.testing() {
-                quality::collect(&repo, &revision, &output)?;
-            }
-            if matches!(settings.focus, Focus::Standard | Focus::Architecture) {
-                components::map(&repo, &revision, &output)?;
-            }
-            if matches!(settings.focus, Focus::Standard | Focus::Maintainability) {
-                behavior::collect(&repo, &revision, &output)?;
-            }
-        }
         let completed = session.completed(Activity::Declaration);
-        session.run(
-            &output,
-            max_activities.unwrap_or(usize::MAX),
-            |activity| match activity {
-                Activity::Maintainability => checks::maintainability(&repo, &revision),
-                Activity::Architecture => checks::architecture(
-                    &repo,
-                    &revision,
-                    graph.as_ref().context("Missing saved graph")?,
-                ),
-                Activity::Delivery => delivery::assess(
-                    &repo,
-                    &revision,
-                    declared.context("Missing test declaration checkpoint")?,
-                    hosted.as_ref(),
-                ),
-                Activity::Declaration => {
-                    let result = testing
-                        .take()
-                        .map_or_else(|| checks::testing(&repo, &revision), Ok)?;
-                    declared = Some(result.data["result"]["status"] == "observed");
-                    Ok(result)
-                }
-            },
-        )?;
+        remaining = session.run(&output, budget, |activity| match activity {
+            Activity::Maintainability => checks::maintainability(&repo, &revision),
+            Activity::Architecture => checks::architecture(
+                &repo,
+                &revision,
+                graph.as_ref().context("Missing saved graph")?,
+            ),
+            Activity::Delivery => delivery::assess(
+                &repo,
+                &revision,
+                declared.context("Missing test declaration checkpoint")?,
+                hosted.as_ref(),
+            ),
+            Activity::Declaration => {
+                let result = testing
+                    .take()
+                    .map_or_else(|| checks::testing(&repo, &revision), Ok)?;
+                declared = Some(result.data["result"]["status"] == "observed");
+                Ok(result)
+            }
+        })?;
+        session.investigate(&repo, &output, &mut remaining)?;
         session.describe();
         if !completed && session.completed(Activity::Declaration) {
             if let Some(cache) = store {
@@ -392,7 +418,20 @@ fn audit(options: Audit) -> Result<()> {
     println!("Artifacts saved to {}", output.display());
     if let Some(harness) = harness {
         if !setup.waiting() && !session.has_work() {
-            harness.start(&repo, &output)?;
+            if session.synthesis.is_some() {
+                println!(
+                    "Reused verified synthesis.\n{}",
+                    fs::read_to_string(output.join("synthesis.md"))?
+                );
+            } else if remaining == 0 {
+                println!("Paused at the activity budget before harness reasoning.");
+            } else {
+                let text = harness.start(&repo, &output, max_usd)?;
+                replace(&output.join("synthesis.md"), &text)?;
+                session.synthesis = Some(repo::hash(text.as_bytes()));
+                session.save(&output)?;
+                println!("{text}");
+            }
         }
     }
     Ok(())

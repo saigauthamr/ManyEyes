@@ -2,12 +2,74 @@ use anyhow::{Context, Result, bail};
 use std::{
     io::Read,
     process::{Command, Output, Stdio},
-    sync::mpsc,
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     thread,
     time::{Duration, Instant},
 };
 
+static DEADLINE: OnceLock<Instant> = OnceLock::new();
+static CANCEL: AtomicBool = AtomicBool::new(false);
+
+#[cfg(unix)]
+extern "C" fn cancel(_: libc::c_int) {
+    CANCEL.store(true, Ordering::Relaxed);
+}
+
+pub fn start(seconds: u64) {
+    DEADLINE.get_or_init(|| Instant::now() + Duration::from_secs(seconds));
+    #[cfg(unix)]
+    unsafe {
+        libc::signal(libc::SIGINT, cancel as *const () as libc::sighandler_t);
+        libc::signal(libc::SIGTERM, cancel as *const () as libc::sighandler_t);
+    }
+}
+
+pub fn check() -> Result<()> {
+    if CANCEL.load(Ordering::Relaxed) {
+        bail!("Audit cancelled. Resume from the saved checkpoint.")
+    }
+    if DEADLINE.get().is_some_and(|t| Instant::now() >= *t) {
+        bail!("Audit timed out. Resume from the saved checkpoint.")
+    }
+    Ok(())
+}
+
+fn stop(child: &mut std::process::Child) {
+    #[cfg(unix)]
+    unsafe {
+        libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL);
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+pub fn answer() -> Result<String> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let mut answer = String::new();
+        let _ = tx.send(std::io::stdin().read_line(&mut answer).map(|_| answer));
+    });
+    loop {
+        check()?;
+        match rx.recv_timeout(Duration::from_millis(100)) {
+            Ok(answer) => return Ok(answer?),
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(_) => bail!("Approval input unavailable. No access granted."),
+        }
+    }
+}
+
 pub fn run(command: &mut Command, seconds: u64, limit: usize) -> Result<Output> {
+    check()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -36,14 +98,15 @@ pub fn run(command: &mut Command, seconds: u64, limit: usize) -> Result<Output> 
     thread::spawn(move || {
         let _ = stderr_tx.send(collect(stderr, limit));
     });
-    let deadline = Instant::now() + Duration::from_secs(seconds);
+    let local = Instant::now() + Duration::from_secs(seconds);
+    let deadline = DEADLINE.get().copied().unwrap_or(local).min(local);
     let status = loop {
         if let Some(status) = child.try_wait()? {
             break status;
         }
-        if Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
+        if Instant::now() >= deadline || CANCEL.load(Ordering::Relaxed) {
+            stop(&mut child);
+            check()?;
             bail!("Command timed out.");
         }
         thread::sleep(Duration::from_millis(5));

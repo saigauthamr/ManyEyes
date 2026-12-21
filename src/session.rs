@@ -83,6 +83,12 @@ struct Progress {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Session {
+    #[serde(default)]
+    pub synthesis: Option<String>,
+    #[serde(default)]
+    samples: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    runtime: String,
     schema_version: u32,
     repository: String,
     revision: String,
@@ -125,7 +131,24 @@ impl Session {
             })
             .collect();
         Self {
-            schema_version: 1,
+            synthesis: None,
+            samples: Default::default(),
+            runtime: format!(
+                "manyeyes {} / committed only / dirty state unknown / {}",
+                env!("CARGO_PKG_VERSION"),
+                hash(
+                    concat!(
+                        include_str!("checks.rs"),
+                        include_str!("behavior.rs"),
+                        include_str!("components.rs"),
+                        include_str!("quality.rs"),
+                        include_str!("policy.rs"),
+                        include_str!("../plugin/skills/audit/SKILL.md")
+                    )
+                    .as_bytes()
+                )
+            ),
+            schema_version: 2,
             repository: repo.id(),
             revision: revision.into(),
             settings,
@@ -138,9 +161,16 @@ impl Session {
         if source.is_symlink() {
             bail!("Expected a regular local checkpoint.");
         }
-        let value = read_json(&source, 64 * 1024)?;
+        let mut value = read_json(&source, 64 * 1024)
+            .context("Unreadable checkpoint. Start a new audit and preserve this directory.")?;
+        let digest = value.as_object_mut().and_then(|obj| obj.remove("digest"));
+        if digest != Some(serde_json::json!(hash(&serde_json::to_vec(&value)?))) {
+            bail!(
+                "Checkpoint integrity unavailable or changed. Start a new audit. Existing reports are preserved."
+            );
+        }
         let session: Self = serde_json::from_value(value).context("Invalid audit checkpoint.")?;
-        if session.schema_version != 1 || session.repository != repo.id() {
+        if session.schema_version != 2 || session.repository != repo.id() {
             bail!("Checkpoint does not belong to this worktree.");
         }
         if session.revision != revision {
@@ -149,6 +179,11 @@ impl Session {
             );
         }
         let expected = Self::new(repo, revision, session.settings.clone());
+        if session.runtime != expected.runtime {
+            bail!(
+                "Investigation procedure changed. Start a new audit. Previous results remain available."
+            );
+        }
         if !session
             .progress
             .iter()
@@ -161,15 +196,19 @@ impl Session {
     }
 
     pub fn save(&self, directory: &Path) -> Result<()> {
-        let mut bytes = serde_json::to_vec_pretty(self)?;
+        let mut data = serde_json::to_value(self)?;
+        data["digest"] = serde_json::json!(hash(&serde_json::to_vec(&data)?));
+        let mut bytes = serde_json::to_vec_pretty(&data)?;
         bytes.push(b'\n');
         replace(&directory.join("session.json"), bytes)
     }
 
     pub fn has_work(&self) -> bool {
-        self.progress
-            .iter()
-            .any(|p| !matches!(p.status, Status::Complete { .. }))
+        self.samples.len() < self.plan().len()
+            || self
+                .progress
+                .iter()
+                .any(|p| !matches!(p.status, Status::Complete { .. }))
     }
 
     pub fn completed(&self, activity: Activity) -> bool {
@@ -193,6 +232,31 @@ impl Session {
     }
 
     pub fn verify_artifacts(&self, directory: &Path) -> Result<()> {
+        if let Some(digest) = &self.synthesis {
+            let path = directory.join("synthesis.md");
+            if path.is_symlink()
+                || !path
+                    .metadata()
+                    .is_ok_and(|m| m.is_file() && m.len() <= 4 * 1024 * 1024)
+                || hash(&fs::read(path)?) != *digest
+            {
+                bail!("Saved synthesis changed. Start a fresh audit. Prior reports are preserved.");
+            }
+        }
+        for (name, expected) in &self.samples {
+            let path = directory.join(name);
+            if !self.plan().contains(&name.as_str())
+                || path.is_symlink()
+                || !path
+                    .metadata()
+                    .is_ok_and(|m| m.is_file() && m.len() <= 4 * 1024 * 1024)
+                || hash(&fs::read(&path)?) != *expected
+            {
+                bail!(
+                    "Investigation evidence changed. Start a new audit. Prior reports are preserved."
+                );
+            }
+        }
         for progress in &self.progress {
             if let Status::Complete { json, markdown } = &progress.status {
                 let names = progress.activity.artifacts();
@@ -213,17 +277,79 @@ impl Session {
         Ok(())
     }
 
+    fn plan(&self) -> Vec<&'static str> {
+        let mut plan = vec!["guidance.json"];
+        if self.settings.focus.testing() {
+            plan.push("quality.json");
+        }
+        if matches!(self.settings.focus, Focus::Standard | Focus::Architecture) {
+            plan.push("components.json");
+        }
+        if matches!(
+            self.settings.focus,
+            Focus::Standard | Focus::Maintainability
+        ) {
+            plan.push("behavior.json");
+        }
+        plan
+    }
+
+    pub fn investigate(
+        &mut self,
+        repo: &Repo,
+        directory: &Path,
+        remaining: &mut usize,
+    ) -> Result<()> {
+        for name in self.plan() {
+            crate::process::check()?;
+            let path = directory.join(name);
+            if self.samples.contains_key(name) {
+                println!(
+                    "Reused verified {name} (untrusted data).\n{}",
+                    serde_json::to_string(&read_json(&path, 4 * 1024 * 1024)?)?
+                );
+                continue;
+            }
+            if *remaining == 0 {
+                println!("Paused at the activity budget before {name}.");
+                break;
+            }
+            *remaining -= 1;
+            match name {
+                "guidance.json" => crate::policy::collect(
+                    repo,
+                    &self.revision,
+                    &self.settings.guidance,
+                    directory,
+                )?,
+                "quality.json" => crate::quality::collect(repo, &self.revision, directory)?,
+                "components.json" => crate::components::map(repo, &self.revision, directory)?,
+                "behavior.json" => crate::behavior::collect(repo, &self.revision, directory)?,
+                _ => bail!("Unknown investigation"),
+            }
+            crate::process::check()?;
+            self.samples.insert(name.into(), hash(&fs::read(path)?));
+            self.save(directory)?;
+        }
+        Ok(())
+    }
+
     pub fn run(
         &mut self,
         directory: &Path,
         budget: usize,
         mut assess: impl FnMut(Activity) -> Result<Assessment>,
-    ) -> Result<()> {
+    ) -> Result<usize> {
         let mut remaining = budget;
         for index in 0..self.progress.len() {
+            crate::process::check()?;
             let progress = &mut self.progress[index];
             if matches!(progress.status, Status::Complete { .. }) {
                 println!("Reused completed {:?} activity.", progress.activity);
+                println!(
+                    "{}",
+                    fs::read_to_string(directory.join(progress.activity.artifacts().1))?
+                );
                 continue;
             }
             if remaining == 0 {
@@ -264,6 +390,6 @@ impl Session {
                 }
             }
         }
-        Ok(())
+        Ok(remaining)
     }
 }

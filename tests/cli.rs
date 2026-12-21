@@ -455,6 +455,86 @@ fn challenges_citations_and_groups_only_confirmed_related_claims() {
 }
 
 #[test]
+fn resume_verifies_samples_budget_and_checkpoint_before_reuse() {
+    let f = Fixture::new(json!({}));
+    f.put("check.test.js", "assert.equal(total(1), 1);");
+    f.commit();
+    let paused = f.run(&["audit", "--max-activities", "5"]);
+    let dir = artifacts(&paused);
+    assert!(stdout(&paused).contains("Token meter unavailable"));
+    assert!(stdout(&paused).contains("Paused at the activity budget"));
+    let sample = dir.join("quality.json");
+    let stamp = sample.metadata().unwrap().modified().unwrap();
+    assert!(!dir.join("behavior.json").exists());
+    let resume = ["audit", "--resume", dir.to_str().unwrap()];
+    let next = f.run(&resume);
+    assert!(stdout(&next).contains("Reused verified quality.json"));
+    assert_eq!(sample.metadata().unwrap().modified().unwrap(), stamp);
+    assert!(dir.join("behavior.json").exists());
+    fs::write(&sample, "{}").unwrap();
+    assert!(stderr(&f.run(&resume)).contains("Investigation evidence changed"));
+    let session = dir.join("session.json");
+    let mut record = read(&session);
+    record["settings"]["setup"] = json!("approve");
+    fs::write(&session, record.to_string()).unwrap();
+    assert!(stderr(&f.run(&resume)).contains("Checkpoint integrity"));
+    let rejected = f.run(&["audit", "--host", "--harness", "codex", "--max-usd", "1"]);
+    assert!(stderr(&rejected).contains("no enforceable dollar"));
+}
+
+#[cfg(unix)]
+#[test]
+fn host_deadline_stops_tool_descendants_and_allows_denied_retry() {
+    use std::{env, io::Write, os::unix::fs::PermissionsExt, process::Stdio, time::Duration};
+    let f = Fixture::new(json!({}));
+    f.put("tsconfig.json", "{}");
+    f.commit();
+    let marker = f.scratch.path().join("late");
+    let tool = f.scratch.path().join("npm");
+    fs::write(
+        &tool,
+        format!(
+            "#!/bin/sh\ntouch '{}'/started\n(sleep 2; touch '{}') &\nwait\n",
+            f.scratch.path().display(),
+            marker.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut child = f
+        .command()
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                f.scratch.path().display(),
+                env::var("PATH").unwrap()
+            ),
+        )
+        .args(["audit", "--host", "--max-seconds", "1", "--repo"])
+        .arg(&f.repo)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(child.stdin.take().unwrap(), "all").unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert!(f.scratch.path().join("started").exists());
+    assert!(stderr(&result).contains("timed out"), "{}", stderr(&result));
+    let log = stdout(&result);
+    let dir = log
+        .lines()
+        .find_map(|s| s.strip_prefix("Checkpoint directory: "))
+        .unwrap();
+    let reduced = f.run(&["audit", "--resume", dir, "--setup", "decline"]);
+    assert!(reduced.status.success(), "{}", stderr(&reduced));
+    assert!(!Path::new(dir).join("architecture.json").exists());
+    std::thread::sleep(Duration::from_millis(1300));
+    assert!(!marker.exists());
+}
+
+#[test]
 fn resumes_after_budget_pause_without_rewriting_completed_artifacts() {
     let fixture = Fixture::new(json!({"scripts":{"test":"touch executed"}}));
     let before = fixture.git(&["status", "--porcelain"]);

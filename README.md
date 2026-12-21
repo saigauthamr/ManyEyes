@@ -262,10 +262,22 @@ or execution access. A changed commit or changed graph or delivery input
 requires a new audit. ManyEyes checks completed artifact digests before
 reusing them.
 
-Use `--max-activities N` to stop after at most N new checks in one
-invocation. Zero saves or inspects the checkpoint without starting
-assessment activities. Failed and pending activities can be retried
-from the checkpoint. Host tokens and model usage are outside this budget.
+Default limits are 180 seconds and 12 new activities per invocation.
+Use `--max-seconds N` and `--max-activities N` to change them. The time
+limit includes discovery, approval, tools and any harness launched here.
+The activity count covers host collection, checks, samples and a launched
+harness session. Zero saves or inspects preflight only. Use a new invocation
+to continue with a fresh budget. On Unix, timeouts and cancellation stop
+managed tool process groups. Detached processes are outside this guarantee.
+
+The CLI cannot enforce a token limit or meter a separately started model.
+Claude host runs default to a USD 0.50 cap, adjustable with `--max-usd`.
+Codex rejects a requested dollar limit before work and offers the time
+and activity limits instead. The host reuses saved successful synthesis.
+Checkpoint v2 checks the procedure, settings and completed output digests.
+For older or changed checkpoints start a fresh audit without `--resume`.
+The original directory remains available. These checks assume a trusted
+session and do not authenticate an attacker who can replace all records.
 
 ## Review findings and check citations
 
