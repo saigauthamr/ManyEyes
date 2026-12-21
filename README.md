@@ -106,6 +106,26 @@ against a synthetic two-file graph outside the target. Omit
 without downloading packages. Retry a failed install only with the
 same explicit grants.
 
+### Assess a saved dependency graph
+
+Supply a trusted dependency-cruiser JSON result from the target's current
+committed revision. Wrap the raw graph in a JSON object with
+`schemaVersion: 1`, the full Git `revision`, `analyzer: "dependency-cruiser"`,
+and `graph` containing the raw object. Keep the graph outside the target.
+Use `manyeyes audit --repo PATH --focus architecture --graph PATH` or omit
+the focus to include the standard assessment.
+
+The target's committed `manyeyes.architecture.json` can declare rules
+using `id`, `from`, `to` and a `decision` of `allow` or `deny`.
+Paths match a file or directory prefix. An exact file-to-file allow
+is an exception to broader deny rules. Other overlapping allow and
+deny rules are reported as conflicts. Edges without rules have unknown
+intent. The report checks static relative imports against committed source
+and records skipped graph entries. Graph completeness stays unverified.
+
+Verify both architecture artifacts with
+`manyeyes validate --repo PATH --graph GRAPH --artifact architecture.json`.
+
 The command prints the scope, result, revision and local report directory.
 The default report directory is under the system temporary directory.
 Export a copy if you want to keep it beyond system cleanup. To verify the

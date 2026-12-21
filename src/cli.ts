@@ -7,6 +7,7 @@ import { isDeepStrictEqual, parseArgs } from "node:util";
 import { coverageReport, createReadiness, decideSetup, savedEvidence } from "./readiness.js";
 import { installAnalyzer } from "./tool.js";
 import { within } from "./paths.js";
+import { assessArchitecture } from "./architecture.js";
 
 const criterion = "testing.npm.declaration";
 const testingScope = "Committed root npm manifest";
@@ -63,6 +64,13 @@ function readDeclaration(root: string, revision: string) {
   return { status: "observed", evidence: { path: "package.json", pointer: "/scripts/test" } };
 }
 
+function readCommittedBlob(root: string, revision: string, path: string) {
+  const entry = git(root, "ls-tree", revision, "--", path).trimEnd();
+  return /^100(?:644|755) blob [a-f0-9]+\t/.test(entry)
+    ? git(root, "cat-file", "blob", `${revision}:${path}`)
+    : undefined;
+}
+
 function createAssessment(root: string, revision: string) {
   return {
     schemaVersion: 1,
@@ -89,7 +97,7 @@ function main() {
   const [command, ...args] = process.argv.slice(2);
   if (command === "--help" || command === undefined) {
     console.log("manyeyes audit --repo PATH [--focus standard|testing|architecture] [--reuse PATH]\n"
-      + "  [--setup approve|select|decline|pause] [--select CAPABILITY,...]\n"
+      + "  [--setup approve|select|decline|pause] [--select CAPABILITY,...] [--graph PATH]\n"
       + "manyeyes setup-tool --repo PATH --plan PATH --tool-dir PATH --allow-execution [--allow-network]\n"
       + "manyeyes validate --repo PATH --artifact PATH");
     return;
@@ -102,6 +110,7 @@ function main() {
       setup: { type: "string" }, select: { type: "string" },
       plan: { type: "string" }, "tool-dir": { type: "string" },
       "allow-execution": { type: "boolean" }, "allow-network": { type: "boolean" },
+      graph: { type: "string" },
     },
   });
   if (!values.repo) throw new Error("Specify the target with --repo PATH.");
@@ -122,8 +131,9 @@ function main() {
       throw new Error("Choose standard, testing or architecture for --focus.");
     }
     if (focus === "architecture" && values.reuse) {
-      throw new Error("--reuse expects testing evidence. Saved dependency graphs are outside this slice.");
+      throw new Error("--reuse expects testing evidence. Use --graph for a saved dependency graph.");
     }
+    if (focus === "testing" && values.graph) throw new Error("Use standard or architecture scope for a graph.");
     const outputRoot = realpathSync(tmpdir());
     if (within(root, outputRoot)) throw new Error("Choose a temporary directory outside the target worktree.");
     const revision = git(root, "rev-parse", "--verify", "HEAD^{commit}").trim();
@@ -133,6 +143,15 @@ function main() {
     const verified = focus === "architecture" ? undefined : createAssessment(root, revision);
     const reused = existing.state === "unverified" && isDeepStrictEqual(verified, existing.value);
     const readiness = createReadiness(root, revision, focus, typescript, reused ? "reused" : existing.state);
+    if (values.graph) {
+      const graphPath = realpathSync(values.graph);
+      if (within(root, graphPath)) throw new Error("Supply a graph saved outside the target worktree.");
+      readiness.capabilities = readiness.capabilities.filter(item => item.id !== "dependency-graph");
+      readiness.capabilities.push({
+        id: "dependency-graph", requirement: focus === "architecture" ? "required" : "recommended",
+        resolution: "alternative", detail: "Use the supplied saved graph and corroborate reported imports with committed source.",
+      });
+    }
     const setup = decideSetup(readiness, values.setup, values.select);
     const coverage = coverageReport(readiness, setup);
     console.log(coverage);
@@ -141,6 +160,14 @@ function main() {
     writeFileSync(join(output, "setup.json"), JSON.stringify(setup, null, 2) + "\n");
     writeFileSync(join(output, "coverage.md"), coverage);
     const waiting = setup.choice === "awaiting-choice" || setup.choice === "pause";
+    if (values.graph && !waiting) {
+      const { assessment, report } = assessArchitecture(
+        values.graph, revision, path => readCommittedBlob(root, revision, path),
+      );
+      writeFileSync(join(output, "architecture.json"), JSON.stringify(assessment, null, 2) + "\n");
+      writeFileSync(join(output, "architecture.md"), report);
+      console.log(report);
+    }
     if (verified && !waiting) {
       const assessment = reused ? existing.value as typeof verified : verified;
       const report = render(assessment);
@@ -149,6 +176,18 @@ function main() {
       console.log("\n" + report);
     }
     console.log(`Artifacts saved to ${output}`);
+    return;
+  }
+  if (command === "validate" && values.artifact && values.graph) {
+    const given = JSON.parse(readFileSync(values.artifact, "utf8"));
+    if (typeof given?.revision !== "string" || !revisionPattern.test(given.revision)) {
+      throw new Error("Expected a versioned architecture assessment with a Git revision.");
+    }
+    const expected = assessArchitecture(values.graph, given.revision, path => readCommittedBlob(root, given.revision, path));
+    if (!isDeepStrictEqual(given, expected.assessment) || readFileSync(join(dirname(values.artifact), "architecture.md"), "utf8") !== expected.report) {
+      throw new Error("The architecture assessment disagrees with graph or Git evidence.");
+    }
+    console.log("Architecture evidence and Markdown report verified.");
     return;
   }
   if (command === "validate" && values.artifact && !values.focus && !values.reuse && !values.setup && !values.select) {

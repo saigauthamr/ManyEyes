@@ -175,3 +175,38 @@ test("isolated setup preserves consent and cleans up failed or corrupt downloads
   assert.deepEqual(execFileSync("ls", ["-A", tools], { encoding: "utf8" }), "");
   assert.equal(existsSync(join(repo, "package-lock.json")), false);
 });
+
+test("assesses a saved architecture graph in both scopes and verifies committed evidence", t => {
+  const { git, repo, run, scratch } = fixture(t, { scripts: { test: "node --test" } });
+  for (const dir of ["core", "infra"]) mkdirSync(join(repo, dir));
+  writeFileSync(join(repo, "core/entry.ts"), 'import "../infra/db.ts";\nimport "../infra/allowed.ts";\n');
+  writeFileSync(join(repo, "infra/db.ts"), "export {};\n");
+  writeFileSync(join(repo, "infra/allowed.ts"), 'import "../core/entry.ts";\n');
+  writeFileSync(join(repo, "manyeyes.architecture.json"), JSON.stringify({ rules: [
+    { id: "no-infra", from: "core", to: "infra", decision: "deny" },
+    { id: "allowed-cycle", from: "core/entry.ts", to: "infra/allowed.ts", decision: "allow" },
+    { id: "allow-return", from: "infra", to: "core", decision: "allow" },
+  ] }));
+  git("add", "core", "infra", "manyeyes.architecture.json");
+  git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c",
+    "commit.gpgsign=false", "commit", "-qm", "Add architecture");
+  const revision = git("rev-parse", "HEAD");
+  const graph = join(scratch, "graph.json");
+  const saved = { schemaVersion: 1, revision, analyzer: "dependency-cruiser", graph: { modules: [
+    { source: "core/entry.ts", dependencies: [
+      { module: "../infra/db.ts", resolved: "infra/db.ts" },
+      { module: "../infra/allowed.ts", resolved: "infra/allowed.ts" },
+    ] },
+    { source: "infra/allowed.ts", dependencies: [{ module: "../core/entry.ts", resolved: "core/entry.ts" }] },
+  ] } };
+  writeFileSync(graph, JSON.stringify(saved));
+  for (const focus of ["architecture", "standard"]) {
+    const audit = run("audit", "--focus", focus, "--graph", graph);
+    assert.match(audit.stdout, /confirmed violation.*core\/entry.ts:1.*no-infra/);
+    assert.equal(audit.stdout.match(/\*\*permitted\*\*/g)?.length, 2);
+    const result = run("validate", "--graph", graph, "--artifact", join(artifacts(audit), "architecture.json"));
+    assert.equal(result.status, 0, result.stderr);
+  }
+  writeFileSync(graph, JSON.stringify({ ...saved, revision: "0".repeat(40) }));
+  assert.match(run("audit", "--focus", "architecture", "--graph", graph).stderr, /this committed revision/);
+});
