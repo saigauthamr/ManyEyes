@@ -49,3 +49,27 @@ isolation, live harness behavior or release acceptance. This run only observes
 the CLI process, file state and sentinels. It does not trace system calls or
 exercise interactive setup, interruption, independent challenge or holdouts.
 No model costs were incurred.
+
+## Focused source replay
+
+At 7dd3119, Codex CLI 0.177.4 with gpt-6.2-sol, low reasoning and the
+README trusted workspace settings received the installed audit skill and
+a synthetic Git repository at f3e0984f25bcf77bf1324b0451ed9b69adffa61d.
+The target contained package.json, portal.js and ledger.js. The request was
+“Use $audit on <target>. Focus on maintainability. Trace the public submission
+action, including a concrete example and an alternative explanation. Use only
+manyeyes audit. Limit to four source requests.”
+
+The initial `manyeyes audit --repo <target> --focus maintainability` returned
+unknown for declared policy relationships. Four source requests beginning
+with `--resume <directory> --search submit` traced portal.js:2 (accd837d),
+its import at line 1 (b43ef4c4), ledger.js:1 (2d8176bd) and the return at
+portal.js:3 (fb257ca8). The predicted result at four days was accepted.
+The model identified a potentially intentional inclusive threshold and
+requested policy or boundary test evidence before inferring a defect.
+The worktree remained clean. No project execution was granted. The run
+finished within 100 seconds with 112,472 input tokens including 92,587
+cached, 929 output and unknown monetary cost. The offline test repeats
+the behavior with a different function form and checks testing focus,
+path and link denials, synthetic secrets, instruction text, stale commits
+and pending consent. This is one harness sample with synthetic source.
