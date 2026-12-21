@@ -143,3 +143,35 @@ test("requires a new choice when scope expands and preserves the outcome in cove
   assert.match(run("audit", "--focus", "architecture", "--setup", "pause").stdout, /Paused before assessment/);
   assert.equal(run("audit", "--focus", "architecture", "--setup", "select", "--select", "unoffered").status, 1);
 });
+
+test("isolated setup preserves consent and cleans up failed or corrupt downloads", t => {
+  const { repo, run, scratch } = fixture(t, {});
+  const tools = join(scratch, "tools");
+  mkdirSync(tools);
+  const plan = choice => join(artifacts(run("audit", "--focus", "architecture", "--setup", choice)), "setup.json");
+  const args = source => ["setup-tool", "--plan", source, "--tool-dir", tools];
+  assert.match(run(...args(plan("decline")), "--allow-execution").stderr, /requires an approved/);
+  const approved = args(plan("approve"));
+  assert.match(run(...approved).stderr, /requires --allow-execution/);
+  assert.match(run(...approved, "--allow-execution").stderr, /Grant --allow-network/);
+  const fakeBin = join(scratch, "bin");
+  mkdirSync(fakeBin);
+  const npm = join(fakeBin, "npm");
+  for (const [message, expected] of [
+    ["network unavailable", /installation failed/],
+    ["npm error code EINTEGRITY", /integrity check failed/],
+    ["", /verification failed/],
+  ]) {
+    writeFileSync(npm, message ? `#!/bin/sh\nprintf '%s\\n' '${message}' >&2\nexit 1\n` : "#!/bin/sh\nexit 0\n");
+    chmodSync(npm, 0o755);
+    const failed = spawnSync(process.execPath, [cli, ...approved, "--repo", repo,
+      "--allow-execution", "--allow-network"], {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH}` },
+    });
+    assert.equal(failed.status, 1);
+    assert.match(failed.stderr, expected);
+  }
+  assert.deepEqual(execFileSync("ls", ["-A", tools], { encoding: "utf8" }), "");
+  assert.equal(existsSync(join(repo, "package-lock.json")), false);
+});

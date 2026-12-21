@@ -1,5 +1,6 @@
 import { accessSync, constants, readFileSync, statSync } from "node:fs";
 import { delimiter, isAbsolute, join } from "node:path";
+import { repositoryId } from "./tool.js";
 
 export type Focus = "standard" | "testing" | "architecture";
 export type SetupChoice = "approve" | "select" | "decline" | "pause";
@@ -92,7 +93,7 @@ export function createReadiness(
       ].join(" "),
     });
   }
-  return { schemaVersion: 1, revision, focus, savedTestingEvidence: evidenceState, capabilities };
+  return { schemaVersion: 1, repository: repositoryId(root), revision, focus, savedTestingEvidence: evidenceState, capabilities };
 }
 
 export function formatReadiness(readiness: ReturnType<typeof createReadiness>) {
@@ -135,6 +136,7 @@ export function decideSetup(
     ? offered.filter(item => !approved.includes(item)) : [];
   return {
     schemaVersion: 1,
+    repository: readiness.repository,
     revision: readiness.revision,
     focus: readiness.focus,
     offered,

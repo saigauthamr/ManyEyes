@@ -6,7 +6,7 @@
   "type": "module",
   "engines": { "node": ">=22.18.0" },
   "bin": { "manyeyes": "./dist/cli.js" },
-  "files": ["dist", "plugin"],
+  "files": ["dist", "plugin", "tooling"],
   "scripts": {
     "build": "tsc",
     "test": "npm run build && node --test",

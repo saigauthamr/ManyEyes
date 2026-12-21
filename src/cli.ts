@@ -2,9 +2,11 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative } from "node:path";
+import { dirname, join } from "node:path";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import { coverageReport, createReadiness, decideSetup, savedEvidence } from "./readiness.js";
+import { installAnalyzer } from "./tool.js";
+import { within } from "./paths.js";
 
 const criterion = "testing.npm.declaration";
 const testingScope = "Committed root npm manifest";
@@ -83,16 +85,12 @@ function render(assessment: ReturnType<typeof createAssessment>) {
   ].join("\n");
 }
 
-function within(root: string, path: string) {
-  const fromRoot = relative(root, path);
-  return fromRoot === "" || (!isAbsolute(fromRoot) && fromRoot.split(/[\\/]/)[0] !== "..");
-}
-
 function main() {
   const [command, ...args] = process.argv.slice(2);
   if (command === "--help" || command === undefined) {
     console.log("manyeyes audit --repo PATH [--focus standard|testing|architecture] [--reuse PATH]\n"
       + "  [--setup approve|select|decline|pause] [--select CAPABILITY,...]\n"
+      + "manyeyes setup-tool --repo PATH --plan PATH --tool-dir PATH --allow-execution [--allow-network]\n"
       + "manyeyes validate --repo PATH --artifact PATH");
     return;
   }
@@ -102,10 +100,22 @@ function main() {
       repo: { type: "string" }, artifact: { type: "string" },
       focus: { type: "string" }, reuse: { type: "string" },
       setup: { type: "string" }, select: { type: "string" },
+      plan: { type: "string" }, "tool-dir": { type: "string" },
+      "allow-execution": { type: "boolean" }, "allow-network": { type: "boolean" },
     },
   });
   if (!values.repo) throw new Error("Specify the target with --repo PATH.");
   const root = repositoryRoot(values.repo);
+  if (command === "setup-tool") {
+    if (!values.plan || !values["tool-dir"]) throw new Error("Provide --plan and an existing --tool-dir.");
+    const installed = installAnalyzer({
+      root, revision: git(root, "rev-parse", "--verify", "HEAD^{commit}").trim(),
+      plan: values.plan, baseDirectory: values["tool-dir"],
+      network: values["allow-network"] === true, execution: values["allow-execution"] === true,
+    });
+    console.log(`${installed.reused ? "Reused" : "Installed"} verified dependency-cruiser at ${installed.path}`);
+    return;
+  }
   if (command === "audit" && values.artifact === undefined) {
     const focus = values.focus ?? "standard";
     if (focus !== "standard" && focus !== "testing" && focus !== "architecture") {

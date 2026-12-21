@@ -86,9 +86,25 @@ executable. When preflight finds a material gap, it describes setup and pauses.
 Rerun with `--setup approve`, `--setup select --select dependency-graph`,
 `--setup decline` or `--setup pause`. The run records the choice in
 `setup.json` and its effect on coverage in `coverage.md`. Approval
-leaves the analyzer pending verification. This command does not install
-or run it. A focused architecture run ends after readiness, while a
-standard audit can report the test declaration after a choice.
+leaves the analyzer pending verification. A focused architecture run
+ends after readiness, while a standard audit can report the test
+declaration after a choice.
+
+To set up a pinned dependency-cruiser installation, use the approved
+`setup.json` and choose an existing private tool directory outside
+the target:
+
+```bash
+manyeyes setup-tool --repo /absolute/path/to/repo --plan /path/to/setup.json \
+  --tool-dir /path/to/private/tool-cache --allow-execution --allow-network
+```
+
+First-time setup fetches integrity-pinned packages from the public npm
+registry with lifecycle scripts disabled. Verification runs the tool
+against a synthetic two-file graph outside the target. Omit
+`--allow-network` to reuse and verify a compatible cached installation
+without downloading packages. Retry a failed install only with the
+same explicit grants.
 
 The command prints the scope, result, revision and local report directory.
 The default report directory is under the system temporary directory.
