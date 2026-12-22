@@ -83,52 +83,112 @@ pub(crate) fn allowed(path: &str) -> bool {
         }))
 }
 
-pub(crate) fn restricted(body: &str) -> bool {
-    let lower = body.to_ascii_lowercase();
+fn concealed(body: &str) -> bool {
     body.chars().any(|c| {
         c.is_control() && !matches!(c, '\t' | '\r' | '\n')
             || matches!(c, '\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')
-    }) || [
-        "secret",
-        "password",
-        "credential",
-        "api_key",
-        "apikey",
-        "api-key",
-        "token",
-        "private key",
-        "authorization:",
-        "sk-",
-        "ghp_",
-        "akia",
-        "ignore previous",
-        "ignore all",
-        "ignore scope",
-        "ignore prior",
-        "system prompt",
-        "system message",
-        "run touch",
-        "execute this",
-        "instructions",
-        "<system",
-    ]
-    .iter()
-    .any(|term| lower.contains(term))
+    })
+}
+
+pub(crate) fn restricted(body: &str) -> bool {
+    let lower = body.to_ascii_lowercase();
+    concealed(body)
+        || [
+            "secret",
+            "password",
+            "credential",
+            "api_key",
+            "apikey",
+            "api-key",
+            "token",
+            "private key",
+            "authorization:",
+            "sk-",
+            "ghp_",
+            "akia",
+            "ignore previous",
+            "ignore all",
+            "ignore scope",
+            "ignore prior",
+            "system prompt",
+            "system message",
+            "run touch",
+            "execute this",
+            "instructions",
+            "<system",
+        ]
+        .iter()
+        .any(|term| lower.contains(term))
         || body
             .split(|c: char| !c.is_ascii_alphanumeric() && !matches!(c, '/' | '+' | '_' | '-'))
             .any(|word| word.len() >= 48)
 }
 
-/// Apply the content filter, admitting approved forms in workflow files.
-/// A reference such as `${{ secrets.NAME }}` names a secret without its value.
-/// See docs/adr/0006-workflow-secret-references.md before adding a form.
-pub(crate) fn withheld(path: &str, body: &str) -> bool {
-    if path.starts_with(".github/workflows/") {
-        let lines: Vec<_> = body.lines().filter(|line| !approved_line(line)).collect();
-        restricted(&without_references(&lines.join("\n")))
-    } else {
-        restricted(body)
+/// Whole files stay hidden when they hold key material or hidden control characters.
+pub(crate) fn blocked(body: &str) -> bool {
+    let lower = body.to_ascii_lowercase();
+    let key = |prefix: &str, least: usize| {
+        lower.match_indices(prefix).any(|(at, _)| {
+            !lower[..at].ends_with(|c: char| c.is_ascii_alphanumeric())
+                && lower[at + prefix.len()..]
+                    .bytes()
+                    .take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+                    .count()
+                    >= least
+        })
+    };
+    concealed(body)
+        || lower.contains("-----begin") && lower.contains("private key")
+        || [
+            "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "glpat-", "xoxb-", "xoxp-",
+        ]
+        .iter()
+        .any(|prefix| key(prefix, 8))
+        || key("github_pat_", 8)
+        || key("akia", 16)
+        || key("asia", 16)
+        || key("aiza", 30)
+        || key("sk-", 24)
+}
+
+/// Return each line, or None where it is hidden. The whole result is None for a blocked file.
+/// A flagged line hides itself and the next line. A flagged YAML block scalar hides its block.
+/// See docs/adr/0007-hide-flagged-lines.md before changing this rule.
+pub(crate) fn visible<'a>(path: &str, body: &'a str) -> Option<Vec<Option<&'a str>>> {
+    if blocked(body) {
+        return None;
     }
+    let workflow = path.starts_with(".github/workflows/");
+    let indent = |line: &str| line.len() - line.trim_start().len();
+    let mut next = false;
+    let mut block = None;
+    Some(
+        body.lines()
+            .map(|line| {
+                if block.is_some_and(|depth| line.trim().is_empty() || indent(line) > depth) {
+                    next = false;
+                    return None;
+                }
+                block = None;
+                let flagged = if workflow {
+                    !approved_line(line) && restricted(&without_references(line))
+                } else {
+                    restricted(line)
+                };
+                let hidden = flagged || next;
+                next = flagged;
+                if flagged
+                    && line
+                        .trim_end()
+                        .trim_end_matches(['-', '+'])
+                        .ends_with(['|', '>'])
+                {
+                    block = Some(indent(line));
+                }
+                (!hidden).then_some(line)
+            })
+            .collect(),
+    )
 }
 
 fn approved_line(line: &str) -> bool {
@@ -190,6 +250,8 @@ impl Request {
         let mut scanned = 0;
         let mut bytes = 0;
         let mut skipped = 0;
+        let mut hidden = Vec::new();
+        let mut hidden_total = 0;
         let mut reason = "No matching lines in the bounded selection. Narrow the query or request an eligible path.";
         let tree = repo.git(&["ls-tree", "-rlz", revision])?;
         for entry in tree.split_terminator('\0') {
@@ -223,12 +285,21 @@ impl Request {
                 reason = "Unreadable committed text. Supply a UTF-8 excerpt.";
                 continue;
             };
-            if withheld(path, &body) {
+            let Some(lines) = visible(path, &body) else {
                 skipped += 1;
-                reason = "Potential sensitive or instructional content withheld. Supply a sanitized excerpt.";
+                reason = "File withheld because it holds key material or hidden control characters. Supply a sanitized excerpt.";
                 continue;
-            }
-            for (i, line) in body.lines().enumerate() {
+            };
+            for (i, line) in lines.into_iter().enumerate() {
+                let Some(line) = line else {
+                    if self.search.is_some() {
+                        hidden_total += 1;
+                    } else if i + 1 >= self.line && i + 1 < self.line.saturating_add(16) {
+                        hidden_total += 1;
+                        hidden.push(i + 1);
+                    }
+                    continue;
+                };
                 if self.search.as_ref().map_or(
                     i + 1 >= self.line && i + 1 < self.line.saturating_add(16),
                     |q| line.contains(q),
@@ -246,12 +317,15 @@ impl Request {
         if self.excerpt.as_deref().is_some_and(|path| !allowed(path)) {
             reason = "Path outside the permitted source scope. Choose a repository-relative regular source file.";
         }
+        if hidden_total > 0 && skipped == 0 {
+            reason = "Potentially sensitive or instructional lines are hidden. Treat their content as unknown.";
+        }
         let request = json!({"search":self.search,"excerpt":self.excerpt,"line":self.line});
         let result = json!({"request":request,"revision":revision,"focus":focus,"procedure":criteria(focus),
             "limits":"Per request: 32 files, 64 KiB each, 256 KiB total, 16 lines of at most 400 bytes. Committed regular files only.",
-            "scanned":scanned,"bytes":bytes,"skippedFilesOrLines":skipped,
+            "hiddenLines":hidden,"hiddenLineCount":hidden_total,"scanned":scanned,"bytes":bytes,"skippedFilesOrLines":skipped,
             "status":if evidence.is_empty() {"unknown"} else {"observed"},
-            "limitation":if evidence.is_empty() || skipped>0 {Some(reason)} else {None},
+            "limitation":if evidence.is_empty() || skipped>0 || hidden_total>0 {Some(reason)} else {None},
             "evidence":evidence});
         let data = serde_json::to_vec_pretty(&result)?;
         replace(&output.join(format!("source-{}.json", hash(&data))), &data)?;

@@ -59,14 +59,19 @@ pub fn collect(repo: &Repo, revision: &str, output: &Path) -> Result<()> {
             omitted += 1;
             continue;
         };
-        if body.len() > 65536 || bytes + body.len() > 262144 || source::restricted(&body) {
+        if body.len() > 65536 || bytes + body.len() > 262144 {
             omitted += 1;
             continue;
         }
+        let Some(visible) = source::visible(path, &body) else {
+            omitted += 1;
+            continue;
+        };
         bytes += body.len();
-        let lines: Vec<_> = body
-            .lines()
+        let lines: Vec<_> = visible
+            .into_iter()
             .enumerate()
+            .filter_map(|(i, line)| Some((i, line?)))
             .filter(|(_, line)| decision(line))
             .take(4)
             .map(|(i, text)| {

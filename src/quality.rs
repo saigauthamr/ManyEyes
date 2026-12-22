@@ -147,11 +147,15 @@ pub fn collect(repo: &Repo, revision: &str, output: &Path) -> Result<()> {
             }
             continue;
         }
-        if source::withheld(path, &body) {
+        let Some(lines) = source::visible(path, &body) else {
             skipped += 1;
             continue;
-        }
-        for (i, line) in body.lines().enumerate() {
+        };
+        for (i, line) in lines.into_iter().enumerate() {
+            let Some(line) = line else {
+                skipped += 1;
+                continue;
+            };
             if ![
                 "assert",
                 "expect(",

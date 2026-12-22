@@ -1607,8 +1607,13 @@ fn workflow_secret_references_are_readable_but_values_stay_withheld() {
     );
     for name in ["literal", "fallback", "dump", "index", "pasted", "hostile"] {
         let denied = excerpt(&format!(".github/workflows/{name}.yml"));
-        assert_eq!(denied["status"], "unknown", "{name}");
-        assert_eq!(denied["evidence"], json!([]), "{name}");
+        if name == "pasted" {
+            assert_eq!(denied["evidence"], json!([]), "{name}");
+        } else {
+            assert_eq!(denied["hiddenLines"], json!([8, 9]), "{name}");
+            assert_eq!(denied["evidence"].as_array().unwrap().len(), 8, "{name}");
+        }
+        assert!(!denied.to_string().contains("canary"), "{name}");
     }
     assert_eq!(excerpt("src/template.js")["status"], "unknown");
     let claim = json!([{"id":"hook","title":"Production uses a hook","status":"confirmed","severity":"low",
@@ -1801,14 +1806,96 @@ fn approved_workflow_lines_are_readable_only_in_their_exact_form() {
     };
     for (name, line, readable) in cases {
         let shown = excerpt(&format!(".github/workflows/{name}.yml"));
-        assert_eq!(shown["status"] == "observed", readable, "{name}");
+        let hidden = if readable { json!([]) } else { json!([4]) };
+        assert_eq!(shown["hiddenLines"], hidden, "{name}");
         if readable {
             assert_eq!(shown["evidence"][3]["untrustedText"], format!("    {line}"));
         }
     }
-    assert_eq!(excerpt("src/copy.js")["status"], "unknown");
+    assert_eq!(excerpt("src/copy.js")["hiddenLines"], json!([2, 3]));
     for entry in fs::read_dir(&dir).unwrap() {
         let body = fs::read_to_string(entry.unwrap().path()).unwrap();
         assert!(!body.contains("synthetic-canary"));
+    }
+}
+
+#[test]
+fn flagged_lines_are_hidden_without_hiding_the_file() {
+    let f = Fixture::new(json!({}));
+    f.put(
+        "src/login.js",
+        "export const limit = 5;\nconst password =\n  'canary-next';\nexport const allow = tries => tries < limit;\nconst apiKey = 'canary-same';\n// after the key\nexport const deny = tries => !allow(tries);",
+    );
+    f.put(
+        "deploy/values.yaml",
+        "replicas: 2\npassword: |\n  canary-one\n  canary-two\n  canary-three\nregion: north",
+    );
+    for (name, text) in [
+        ("pem", "// -----BEGIN RSA PRIVATE KEY-----\n// canary"),
+        (
+            "github",
+            "const a = 'ghp_canarycanarycanarycanarycanarycanary';",
+        ),
+        ("aws", "const a = 'AKIAIOSFODNN7CANARYX';"),
+        ("bidi", "const a = '\u{202e}canary';"),
+    ] {
+        f.put(
+            &format!("src/{name}.js"),
+            &format!("export const readable = 1;\n{text}\n"),
+        );
+    }
+    f.commit();
+    let dir = artifacts(&f.run(&["audit", "--focus", "maintainability"]));
+    let resume = dir.to_str().unwrap();
+    let query = |flag: &str, value: &str| {
+        let result = f.run(&["audit", "--resume", resume, flag, value]);
+        assert!(result.status.success(), "{}", stderr(&result));
+        serde_json::from_slice::<Value>(&result.stdout).unwrap()
+    };
+    let shown = |data: &Value| -> Vec<u64> {
+        data["evidence"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["line"].as_u64().unwrap())
+            .collect()
+    };
+    let login = query("--excerpt", "src/login.js");
+    assert_eq!(login["status"], "observed");
+    assert_eq!(shown(&login), [1, 4, 7]);
+    assert_eq!(login["hiddenLines"], json!([2, 3, 5, 6]));
+    assert!(login["limitation"].as_str().unwrap().contains("hidden"));
+    let values = query("--excerpt", "deploy/values.yaml");
+    assert_eq!(shown(&values), [1, 6]);
+    for name in ["pem", "github", "aws", "bidi"] {
+        let denied = query("--excerpt", &format!("src/{name}.js"));
+        assert_eq!(denied["status"], "unknown", "{name}");
+        assert_eq!(denied["evidence"], json!([]), "{name}");
+    }
+    let search = query("--search", "canar");
+    assert_eq!(search["evidence"], json!([]));
+    assert_eq!(search["request"]["search"], "canar");
+    let claim = |line: u64, quote: &str| {
+        json!([{"id":"limit","title":"Limit","status":"strength","severity":"low","confidence":"high",
+            "effort":"low","action":"Keep it.","consequence":"Tries are bounded.","challenge":"None found.",
+            "evidence":[{"path":"src/login.js","line":line,"quote":quote}]}])
+        .to_string()
+    };
+    for (line, quote) in [(3, "'canary-next';"), (6, "// after the key")] {
+        let hidden = f.run(&["audit", "--resume", resume, "--record", &claim(line, quote)]);
+        assert!(stderr(&hidden).contains("Ineligible citation"), "{line}");
+    }
+    let saved = f.run(&[
+        "audit",
+        "--resume",
+        resume,
+        "--record",
+        &claim(1, "export const limit = 5;"),
+    ]);
+    assert!(saved.status.success(), "{}", stderr(&saved));
+    assert!(f.validate(&dir.join("audit.json")).status.success());
+    for entry in fs::read_dir(&dir).unwrap() {
+        let body = fs::read_to_string(entry.unwrap().path()).unwrap();
+        assert!(!body.contains("canary"), "{body}");
     }
 }

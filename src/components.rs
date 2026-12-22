@@ -64,7 +64,7 @@ pub fn map(repo: &Repo, revision: &str, output: &Path) -> Result<()> {
             omitted += 1;
             continue;
         };
-        if body.len() > 65536 || body.len() + bytes > 262144 || source::restricted(&body) {
+        if body.len() > 65536 || body.len() + bytes > 262144 || source::blocked(&body) {
             omitted += 1;
             continue;
         }

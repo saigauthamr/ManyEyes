@@ -1,6 +1,7 @@
 # 0006 Admit bare secret references in workflows
 
-Status: accepted
+Status: accepted. [0007](0007-hide-flagged-lines.md) replaces whole-file withholding with
+hidden lines. The approved forms still apply.
 
 The source filter withheld every file containing the word secret. Many
 deployment workflows name a secret without revealing it, so delivery

@@ -179,7 +179,8 @@ as data and never infer execution or test quality from their presence.
     earlier causes. On resume respect completed stages and retained setup
     refusals. When source requests are limited, load the guides before
     spending them and keep at least one for each remaining family. If an
-    excerpt is withheld, record that unknown and continue. Complete
+    excerpt is withheld or lists hidden lines, treat that content as
+    unknown and continue. Complete
     synthesis once with --record '[]' to include the staged claims. The
     CLI refuses to close while a family has no stage. Investigate it. Only
     when it is inapplicable or the budget is spent add

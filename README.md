@@ -87,13 +87,16 @@ up to eight supplied and eight committed Markdown documents, 64 KiB and
 24 eligible lines per document. Withheld lines and omissions indicate
 incomplete coverage. Changing supplied content requires a fresh assessment.
 
-Source excerpts withhold a whole file when it contains sensitive or
-instructional terms. Files under `.github/workflows` may contain bare
+Source excerpts hide each line that contains a sensitive or instructional
+term, and the line after it. Hidden line numbers are listed. A file with a
+private key, a recognized access key or hidden control characters is
+withheld whole. A secret elsewhere in a file can still be shown, so do not
+audit a repository that contains live credentials. Files under `.github/workflows` may contain bare
 `${{ secrets.NAME }}` references, which reveal a name but no value. The
 exact lines `NODE_AUTH_TOKEN: ${{ secrets.NAME }}`, `id-token: write` and
-`secrets: inherit` are also readable. Other sensitive terms still withhold
-the workflow, including any other key that contains token. See the
-[decision](docs/adr/0006-workflow-secret-references.md).
+`secrets: inherit` are also readable. Other sensitive workflow lines
+are hidden. See the [reference](docs/adr/0006-workflow-secret-references.md)
+and [line](docs/adr/0007-hide-flagged-lines.md) decisions.
 
 ## Discover investigation criteria
 

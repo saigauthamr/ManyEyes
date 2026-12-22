@@ -303,6 +303,23 @@ fn describe(lines: &mut Vec<String>, row: &Value) {
     }
 }
 
+/// A citation must follow the same rule as the excerpt that shows the line.
+fn hidden(repo: &Repo, revision: &str, item: &Value) -> Result<bool> {
+    let path = item["path"].as_str().unwrap_or_default();
+    let quote = item["quote"].as_str().unwrap_or_default();
+    if crate::source::visible(path, quote).is_none_or(|lines| lines.contains(&None)) {
+        return Ok(true);
+    }
+    let Some(body) = repo.blob(revision, path)? else {
+        return Ok(false);
+    };
+    let Some(lines) = crate::source::visible(path, &body) else {
+        return Ok(true);
+    };
+    let line = item["line"].as_u64().unwrap_or_default() as usize;
+    Ok(line > 0 && lines.get(line - 1) == Some(&None))
+}
+
 pub fn challenged(
     repo: &Repo,
     revision: &str,
@@ -325,9 +342,8 @@ pub fn challenged(
                 count += 1;
                 if count > 64
                     || !item["path"].as_str().is_some_and(crate::source::allowed)
-                    || !item["quote"].as_str().is_some_and(|s| {
-                        !crate::source::withheld(item["path"].as_str().unwrap_or_default(), s)
-                    })
+                    || !item["quote"].is_string()
+                    || hidden(repo, revision, item)?
                 {
                     bail!("Ineligible citation. Use bounded source evidence only.")
                 }
