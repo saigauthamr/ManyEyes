@@ -118,6 +118,33 @@ selected criterion, rejects scope changes and approval when no setup is
 offered, ignores a target-provided delivery skill, rejects unavailable
 trusted guides, and excludes an unrelated 16 KB guide from the payload.
 
+## Architecture walkthrough
+
+At 22056d2 run `uv run --offline --no-project python
+evals/audit-baseline/specialist-replay.py target/debug/manyeyes architecture`.
+The command asks the public focused audit and standard audit for the same
+architecture evidence after graph refusal. The focused route and standard
+`--guide architecture` returned identical IDs, versions and 1,560 guide
+bytes for each target. Source IDs matched across routes. The walkthrough
+records the conclusions manually and validates all six reports offline.
+
+- bda6ea0e requires both consumers to honor the cap at docs/design.md:1.
+  entry.ts:3 dispatches a quantity of 11 to either web/cart.ts or
+  web/feed.ts. Cart reaches service.ts:2 and returns 20. Feed reaches
+  store.ts:1 directly and returns 22. Service is the permitted adapter.
+  Route the feed through it and add an over-cap test. This changes the
+  feed contract for large quantities and costs one import and call change.
+  Duplicating the cap would make future changes touch two consumers.
+- 26ab223e has the same values. The scoped waiver at docs/design.md:2
+  permits only the feed bypass through 2099-01-01 for migration. Preserve
+  it and put a check at expiry. Cart does not inherit the waiver.
+- c3d81f1d has the same edges but leaves feed policy pending. Keep
+  divergence observed and violation unknown.
+
+Git integrity matched in all cases. Results are static, limited to the
+sample and operator reasoning. No graph install, runtime call or paid
+harness run was used.
+
 ## Sources
 
 [1] [google/eng-practices/review/reviewer/standard.md](https://github.com/google/eng-practices/blob/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/standard.md)
