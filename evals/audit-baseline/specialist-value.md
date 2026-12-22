@@ -81,6 +81,9 @@ Show the remaining families after each stage and before closing. Reserve
 source requests for them. Decide whether the filter may admit bare secret
 references in workflows. Then confirm on another target.
 
+The closing check and the filter exception landed in 4dcb6cc with offline checks
+only. Their effect on live runs is unmeasured.
+
 ## Matched comparison
 
 The [target, key and decision rule](specialist-challenge.md) were committed
