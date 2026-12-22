@@ -479,6 +479,31 @@ fn discovers_delivery_guide_and_follows_both_failure_paths() {
 }
 
 #[test]
+fn conditional_test_steps_never_count_as_blocking() {
+    let f = Fixture::new(json!({"scripts":{"test":"node --test"}}));
+    f.put(
+        ".github/workflows/ci.yml",
+        "jobs:\n  step:\n    steps:\n      - if: false\n        run: npm test\n  job:\n    if: github.ref == 'refs/heads/main'\n    steps:\n      - run: npm test\n  plain:\n    steps:\n      - run: npm test\n",
+    );
+    f.commit();
+    let dir = artifacts(&f.run(&["audit", "--focus", "delivery"]));
+    let handling: Vec<_> = read(&dir.join("delivery.json"))["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|job| job["handling"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(
+        handling,
+        [
+            "failure propagation unknown",
+            "failure propagation unknown",
+            "failure fails job"
+        ]
+    );
+}
+
+#[test]
 fn excerpt_returns_eighty_lines_while_search_stays_at_sixteen() {
     let f = Fixture::new(json!({}));
     let body: String = (1..=100)

@@ -20,6 +20,8 @@ fn handling(workflow: &Yaml, job: &Yaml, step: &Yaml) -> &'static str {
     if allowances
         .iter()
         .any(|item| !item.is_null() && item.as_bool().is_none())
+        // A condition can skip the step, and a skipped test blocks nothing.
+        || [&job["if"], &step["if"]].iter().any(|item| !item.is_null())
         || [
             &workflow["defaults"]["run"]["shell"],
             &job["defaults"]["run"]["shell"],

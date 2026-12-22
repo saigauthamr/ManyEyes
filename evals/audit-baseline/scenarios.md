@@ -120,7 +120,25 @@ Printed evidence IDs are now 12 characters, with full IDs in the saved files.
 Preflight samples print each line as a short row. That output fell to 26,456
 characters. Larger repositories can still exceed a harness limit, so each guide and
 saved stage now says the audit is open, how many requests remain and how to
-finish. This has offline checks only and no live run yet.
+finish.
+
+Repeats on the own repository at 922d54c:
+
+| Run | Result | Distinct lines seen |
+| --- | --- | --- |
+| Codex, first | Pass. Four stages, valid report. | 477 |
+| Codex, second | Pass. Four stages, valid report. | 504 |
+| Claude, USD 0.35 cap | **Fail.** Two stages, never closed. USD 0.292. | 163 |
+
+Claude read the closing steps this time and still stopped. It wrote that it
+was staying within the spending limit. The implementer had lowered the cap
+from USD 0.45 to fit the approved total, so this run cannot separate a product
+fault from the test setup. The release protocol allows USD 1.00 per run.
+Repeat at that cap before the freeze.
+
+That run also reported that a test step disabled by a condition was called
+"failure fails job". This reproduced on the current build. A step or job with
+a condition is now reported as "failure propagation unknown".
 
 Most scenarios were not repeated after these changes.
 
