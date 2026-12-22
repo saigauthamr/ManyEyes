@@ -114,8 +114,9 @@ def sample(args, root, plan):
     return record, text
 
 
-def redact(text):
-    """Remove the paths and product terms that would reveal an arm to the scorer."""
+def redact(text, target):
+    """Hide paths and product terms that reveal an arm. Keep target file references."""
+    text = text.replace(f"{target}/", "")
     text = re.sub(r"/tmp/[^\s`'\")]*", "<path>", text)
     text = re.sub(r"(?i)\bmanyeyes(-\w+)?\b", "<tool>", text)
     return re.sub(r"\b(architecture|maintainability|testing|delivery)\.[a-z-]+\b", "<criterion>", text)
@@ -145,7 +146,7 @@ def main():
     with ThreadPoolExecutor(max_workers=6) as pool:
         results = list(pool.map(lambda plan: sample(args, root, plan), plans))
     metadata = [record for record, _ in results]
-    blind = [{"label":record["label"], "scope":record["scope"], "answer":redact(text)}
+    blind = [{"label":record["label"], "scope":record["scope"], "answer":redact(text, args.target)}
              for record, text in results]
     (root / "blind.json").write_text(json.dumps(blind, indent=2))
     (root / "metadata.json").write_text(json.dumps(metadata, indent=2))
