@@ -174,3 +174,23 @@ The first implementation emitted prose that overstated the checked
 preview verdict. ef5bf0a uses replayed verdicts for host output. The
 offline suite checks fabricated locators, dependent claims and preserved
 dissent. Context separation does not establish independent release acceptance.
+
+## Decision report replay
+
+At 57eca01, launched `manyeyes audit --repo <target> --host --harness codex
+--max-seconds 120` on the original seeded snapshot
+c82b28a731236e166af76f18c571c1a3af474fc1 from a trusted session. The
+standard run produced audit.json and synthesis.md from model-authored
+judgments. It prioritized repairing the self-comparing assertion and
+removing failure tolerance. Four bounded source artifacts cite the test,
+implementation and workflow. Git status remained clean. Cost and token
+counts were unavailable. `manyeyes validate --repo <target> --artifact
+<directory>/audit.json` verified the committed locators, verdicts and
+rendered report offline.
+
+The 27 CLI tests include changed verdict, report and source controls,
+empty and inconclusive reports, reduced coverage, pause, failure and
+resume. The nine-case CLI-only corpus preserved target integrity and
+still returned 13 unmet probes, including decisions that need the
+harness. This is one seeded Codex journey. Independent release acceptance
+requires the held-out and cross-harness protocol in A13.
