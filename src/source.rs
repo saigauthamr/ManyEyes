@@ -69,6 +69,8 @@ pub(crate) fn allowed(path: &str) -> bool {
                     | "jsx"
                     | "ts"
                     | "tsx"
+                    | "mts"
+                    | "cts"
                     | "py"
                     | "go"
                     | "java"

@@ -341,8 +341,12 @@ fn covers(path: &str, prefix: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
-fn source_line(blob: &str, source: &str, target: &str, specifier: &str) -> Option<usize> {
-    if !specifier.starts_with("./") && !specifier.starts_with("../") {
+/// Files a relative import can name. TypeScript sources often import `./a.js` for `a.ts`.
+pub fn import_candidates(source: &str, specifier: &str) -> Option<Vec<String>> {
+    if !matches!(specifier, "." | "..")
+        && !specifier.starts_with("./")
+        && !specifier.starts_with("../")
+    {
         return None;
     }
     let mut parts: Vec<_> = source.split('/').collect();
@@ -356,11 +360,36 @@ fn source_line(blob: &str, source: &str, target: &str, specifier: &str) -> Optio
             rest => parts.push(rest),
         }
     }
-    let resolved = parts.join("/");
-    if resolved != target
-        && ![".ts", ".tsx", ".js", ".mjs"]
-            .iter()
-            .any(|ext| target.strip_suffix(ext) == Some(&resolved))
+    let path = parts.join("/");
+    let extensions = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"];
+    let mut found: Vec<String> = extensions
+        .iter()
+        .map(|ext| format!("{path}.{ext}"))
+        .collect();
+    let folder = if path.is_empty() {
+        String::new()
+    } else {
+        format!("{path}/")
+    };
+    found.extend(extensions.iter().map(|ext| format!("{folder}index.{ext}")));
+    for (runtime, sources) in [
+        (".js", &[".ts", ".tsx"][..]),
+        (".jsx", &[".tsx"]),
+        (".mjs", &[".mts"]),
+        (".cjs", &[".cts"]),
+    ] {
+        if let Some(stem) = path.strip_suffix(runtime) {
+            found.extend(sources.iter().map(|ext| format!("{stem}{ext}")));
+        }
+    }
+    found.push(path);
+    Some(found)
+}
+
+fn source_line(blob: &str, source: &str, target: &str, specifier: &str) -> Option<usize> {
+    if !import_candidates(source, specifier)?
+        .iter()
+        .any(|path| path == target)
     {
         return None;
     }

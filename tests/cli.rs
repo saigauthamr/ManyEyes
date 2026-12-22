@@ -501,6 +501,41 @@ fn prints_the_full_command_that_continues_an_audit() {
 }
 
 #[test]
+fn maps_typescript_imports_written_with_runtime_extensions() {
+    let f = Fixture::new(json!({"type":"module"}));
+    f.put("tsconfig.json", "{}");
+    f.put("src/data/store.ts", "export const get = () => 1;");
+    f.put("src/data/index.ts", "export * from './store.js';");
+    f.put(
+        "src/ui/view.tsx",
+        "import { get } from '../data/store.js';\nimport * as data from '../data';\nexport const v = get();",
+    );
+    f.put("src/main.mts", "export { v } from './ui/view.jsx';");
+    f.put("src/twin.js", "export const a = 1;");
+    f.put("src/twin.ts", "export const a = 1;");
+    f.put("src/unsure.ts", "import { a } from './twin.js';");
+    f.commit();
+    let dir = artifacts(&f.run(&["audit", "--focus", "architecture", "--setup", "decline"]));
+    let map = read(&dir.join("components.json"));
+    let edges: Vec<_> = map["directImports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|edge| (edge["from"].as_str().unwrap(), edge["to"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        edges,
+        [
+            ("src/data/index.ts", "src/data/store.ts"),
+            ("src/main.mts", "src/ui/view.tsx"),
+            ("src/ui/view.tsx", "src/data/store.ts"),
+            ("src/ui/view.tsx", "src/data/index.ts"),
+        ]
+    );
+    assert_eq!(map["unresolvedOrOmittedImports"], 1);
+}
+
+#[test]
 fn conditional_test_steps_never_count_as_blocking() {
     let f = Fixture::new(json!({"scripts":{"test":"node --test"}}));
     f.put(
@@ -1563,7 +1598,7 @@ fn corroborates_graph_edges_and_preserves_allowed_cycles() {
     let fixture = Fixture::new(json!({}));
     fixture.put(
         "core/entry.ts",
-        "import '../infra/db.ts';\nimport '../infra/allowed.ts';\n",
+        "import '../infra/db.js';\nimport '../infra/allowed.ts';\n",
     );
     fixture.put("infra/db.ts", "export {};\n");
     fixture.put("infra/allowed.ts", "import '../core/entry.ts';\n");
@@ -1578,7 +1613,7 @@ fn corroborates_graph_edges_and_preserves_allowed_cycles() {
     );
     fixture.commit();
     let mut data = json!({"schemaVersion":1,"revision":fixture.git(&["rev-parse","HEAD"]),"analyzer":"dependency-cruiser","graph":{"modules":[
-        {"source":"core/entry.ts","dependencies":[{"module":"../infra/db.ts","resolved":"infra/db.ts"},{"module":"../infra/allowed.ts","resolved":"infra/allowed.ts"}]},
+        {"source":"core/entry.ts","dependencies":[{"module":"../infra/db.js","resolved":"infra/db.ts"},{"module":"../infra/allowed.ts","resolved":"infra/allowed.ts"}]},
         {"source":"infra/allowed.ts","dependencies":[{"module":"../core/entry.ts","resolved":"core/entry.ts"}]}
     ]}});
     let graph = fixture.scratch.path().join("graph.json");

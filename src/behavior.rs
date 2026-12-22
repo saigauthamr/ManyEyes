@@ -35,6 +35,8 @@ pub fn collect(repo: &Repo, revision: &str, output: &Path) -> Result<()> {
                 matches!(
                     ext,
                     "ts" | "tsx"
+                        | "mts"
+                        | "cts"
                         | "js"
                         | "jsx"
                         | "cjs"

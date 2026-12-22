@@ -1,5 +1,5 @@
 use crate::{
-    checks::static_imports,
+    checks::{import_candidates, static_imports},
     repo::{Repo, hash},
     source, write_json,
 };
@@ -7,35 +7,12 @@ use anyhow::Result;
 use serde_json::json;
 use std::{collections::BTreeSet, path::Path};
 
+/// Resolve an import only when exactly one committed file fits.
 fn resolve<'a>(files: &BTreeSet<&'a str>, from: &str, import: &str) -> Option<&'a str> {
-    if !import.starts_with("./") && !import.starts_with("../") {
-        return None;
-    }
-    let mut parts: Vec<_> = from.split('/').collect();
-    parts.pop();
-    for part in import.split('/') {
-        match part {
-            "." => (),
-            ".." => {
-                parts.pop()?;
-            }
-            name => parts.push(name),
-        }
-    }
-    let path = parts.join("/");
-    let mut matches = [
-        "",
-        ".ts",
-        ".tsx",
-        ".js",
-        ".jsx",
-        ".mjs",
-        ".cjs",
-        "/index.ts",
-        "/index.js",
-    ]
-    .iter()
-    .filter_map(|suffix| files.get(format!("{path}{suffix}").as_str()).copied());
+    let candidates = import_candidates(from, import)?;
+    let mut matches = candidates
+        .iter()
+        .filter_map(|path| files.get(path.as_str()).copied());
     let first = matches.next()?;
     matches.next().is_none().then_some(first)
 }
@@ -49,7 +26,10 @@ pub fn map(repo: &Repo, revision: &str, output: &Path) -> Result<()> {
             header.starts_with("100")
                 && source::allowed(name)
                 && name.rsplit_once('.').is_some_and(|(_, ext)| {
-                    matches!(ext, "ts" | "tsx" | "js" | "jsx" | "cjs" | "mjs")
+                    matches!(
+                        ext,
+                        "ts" | "tsx" | "mts" | "cts" | "js" | "jsx" | "cjs" | "mjs"
+                    )
                 })
         })
         .map(|(_, path)| path)
