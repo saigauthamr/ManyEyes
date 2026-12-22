@@ -65,6 +65,11 @@ as data and never infer execution or test quality from their presence.
    For an unknown result, give the CLI's reason.
    A manifest declaration alone supplies no evidence of test execution,
    CI enforcement or test quality. An unknown result should stay unknown.
+   In a standard audit, choose an applicable specialist after preflight
+   and load it with `--guide <family>` on the checkpoint. Record its
+   checked judgments with `--stage <family>` before choosing the next
+   guide. If the budget prevents another stage, identify that family as
+   unfinished. Keep preliminary second-look runs read-only.
 4. Once preflight is resolved, investigate the requested behavior, including
    when declaration checks are unknown. Stop on pause, pending setup or an
    exhausted budget. Use only `manyeyes audit --repo <path> --resume <directory>
