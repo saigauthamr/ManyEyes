@@ -5,6 +5,7 @@ mod delivery;
 mod evidence;
 mod host;
 mod inventory;
+mod knowledge;
 mod policy;
 mod process;
 mod quality;
@@ -36,6 +37,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(subcommand, about = "Discover trusted investigation criteria")]
+    Knowledge(knowledge::Command),
     #[command(about = "Inspect a committed revision and save an evidence-backed report")]
     Audit(Audit),
     #[command(about = "Verify an assessment and its Markdown report against committed evidence")]
@@ -676,6 +679,7 @@ fn verify_report(
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        Command::Knowledge(command) => knowledge::invoke(command),
         Command::Audit(options) => audit(options),
         Command::Validate {
             repo,

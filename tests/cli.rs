@@ -385,6 +385,56 @@ fn preserves_unknown_and_refuses_repository_output() {
 }
 
 #[test]
+fn discovers_delivery_guide_and_follows_both_failure_paths() {
+    let fixture = Fixture::new(json!({"scripts":{"test":"node --test"}}));
+    fixture.put(".github/workflows/ci.yml", "name: Verify\non: [push]\njobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n      - id: tests\n        run: npm test\n        continue-on-error: true\n      - if: steps.tests.outcome == 'failure'\n        run: exit 1\n  preview:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm test\n        continue-on-error: true\n");
+    fixture.commit();
+    let list = fixture
+        .command()
+        .args(["knowledge", "list"])
+        .output()
+        .unwrap();
+    assert!(list.status.success());
+    assert!(!stdout(&list).contains("Follow failures to the next gate"));
+    let guide = fixture
+        .command()
+        .args(["knowledge", "show", "delivery.failure-propagation"])
+        .output()
+        .unwrap();
+    let loaded: Value = serde_json::from_slice(&guide.stdout).unwrap();
+    assert_eq!(loaded["entries"].as_array().unwrap().len(), 2);
+    assert_eq!(loaded["entries"][0]["id"], "shared.evidence");
+    let investigation = fixture.run(&["audit", "--focus", "testing"]);
+    let directory = artifacts(&investigation);
+    let delivery = read(&directory.join("delivery.json"));
+    assert_eq!(delivery["jobs"][0]["handling"], "failure tolerated");
+    assert_eq!(delivery["jobs"][1]["handling"], "failure tolerated");
+    let source = fixture.run(&[
+        "audit",
+        "--resume",
+        directory.to_str().unwrap(),
+        "--excerpt",
+        ".github/workflows/ci.yml",
+    ]);
+    let result: Value = serde_json::from_slice(&source.stdout).unwrap();
+    let lines = result["evidence"].as_array().unwrap();
+    assert!(lines.iter().any(|row| {
+        row["line"] == 10
+            && row["untrustedText"]
+                .as_str()
+                .unwrap()
+                .contains("steps.tests.outcome")
+    }));
+    assert!(
+        lines
+            .iter()
+            .any(|row| row["line"] == 11
+                && row["untrustedText"].as_str().unwrap().contains("exit 1"))
+    );
+    assert_eq!(lines.last().unwrap()["line"], 16);
+}
+
+#[test]
 fn standard_decision_report_validates_and_rejects_changed_conclusions() {
     let fixture = Fixture::new(json!({}));
     fixture.put("tsconfig.json", "{}");

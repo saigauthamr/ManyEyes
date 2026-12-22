@@ -83,6 +83,16 @@ up to eight supplied and eight committed Markdown documents, 64 KiB and
 24 eligible lines per document. Withheld lines and omissions indicate
 incomplete coverage. Changing supplied content requires a fresh assessment.
 
+## Discover investigation criteria
+
+Run `manyeyes knowledge list` to see IDs, versions, applicability,
+evidence requirements and support status. Run
+`manyeyes knowledge show delivery.failure-propagation` to load that guide
+and its shared evidence reference. The published binary embeds the catalog.
+Adding a criterion means adding a versioned entry in knowledge/catalog.json,
+pinning its sources and running the checks. Reference IDs resolve only to
+other catalog entries. They cannot read files from the audited project.
+
 ## Trace component boundaries
 
 After preflight, standard and architecture audits save a source sample in
