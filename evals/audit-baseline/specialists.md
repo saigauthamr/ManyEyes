@@ -90,6 +90,34 @@ job gates releases remains unknown. Target status stayed clean. No
 project code or model ran. The fixture and analysis path are exercised by
 `cargo test --locked --offline discovers_delivery_guide`.
 
+## Delivery routing replay
+
+At 02d4f6e, installed the skills from plugin/skills outside the target
+using the README layout. Tried `$delivery` and release-only `$audit` in
+Codex 0.179.0, and `/manyeyes:delivery` and release-only
+`/manyeyes:audit` in Claude 2.1.354 with Sonnet. All routes selected
+`manyeyes audit --repo <target> --focus delivery` on the catalog
+fixture. Each recorded shared.evidence v1 (308 bytes) and
+delivery.failure-propagation v1 (2,082 bytes). The model received zero
+catalog-list bytes and no unrelated guides. No review agents were launched.
+
+100 second caps applied. Claude had a USD 0.25 cap per invocation.
+Three paths reached the conclusion that verify restores job failure
+and preview can remain green. Hosted enforcement was unknown, and Git
+status stayed clean. The initial direct Claude attempt reached the
+six-turn cap after discovery. It reported USD 0.00293. The nine-turn
+retry completed at USD 0.00225 and withheld judgment on verify because
+its one excerpt began after the corrective gate. Routed Claude reported
+USD 0.00397. Codex direct used 93,795 input tokens (72,547 cached) and
+939 output tokens. Routed used 76,808 input (55,769 cached) and 816 output.
+Codex monetary cost unavailable. This tested discovery and investigation,
+with the prompts stopping after a bounded explanation.
+
+`cargo test --locked --offline` verified that resume preserves the
+selected criterion, rejects scope changes and approval when no setup is
+offered, ignores a target-provided delivery skill, rejects unavailable
+trusted guides, and excludes an unrelated 16 KB guide from the payload.
+
 ## Sources
 
 [1] [google/eng-practices/review/reviewer/standard.md](https://github.com/google/eng-practices/blob/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/standard.md)
