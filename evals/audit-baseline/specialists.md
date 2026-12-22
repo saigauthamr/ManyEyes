@@ -230,6 +230,42 @@ accepted all locators and verdicts. The target stayed clean. Usage was
 261,553 input tokens including 232,837 cached and 1,869 output. Model
 monetary cost unavailable. No additional reviewer was requested.
 
+## Claude composition replay
+
+The [value comparison](specialist-value.md) showed a standard Claude audit
+finishing without any guide. The CLI never named the pending stages and
+the report omitted the gap. After preflight a standard audit now lists the
+pending families and the next command. The decision report and the
+`unstaged` field of audit.json name each family without a contribution.
+`cargo test --locked --offline` passed 2 unit and 31 CLI tests at 282553d,
+including waiting, focused and zero-budget controls that omit the handoff.
+All four family replays and composition passed.
+
+Two live runs used the standard prompt, limits and command from the
+[comparison runner](specialist-comparison.py) on mixed target
+2df8a177c37107648997c328bfa503d96c4ca8c2. Claude Code 2.1.354 was
+invoked with Sonnet and reported `opencode-go/claude-haiku-5-5`.
+
+| Run | Stages saved | Checked result | Seconds | Input tokens including cached or cache creation | Output tokens | Reported USD |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Uncommitted first handoff | Architecture, testing, delivery | Inconclusive. Report disclosed maintainability as missing. | 80.29 | 215,939 | 17,122 | 0.01560 |
+| 282553d | All four | Reduced. One confirmed P1 action, six unresolved, one withdrawn. | 88.39 | 395,386 | 18,350 | 0.01833 |
+
+The first run treated the unknown from the declared-value check as the
+maintainability verdict and filed coverage limits as dissent, which made
+its claims disputed. The check now states its scope and the skill defines
+dissent. Verdict rules did not change. The second run loaded each guide
+immediately before its stage on one checkpoint, for 7,314 guide bytes in
+total, equal to the four focused payloads. It kept the declined setup,
+used one of six excerpts, validated offline and left the target clean.
+
+Residual limits. This is one passing run on the fixture that exposed the
+problem, so it shows staging works and gives no reliability estimate.
+The feed bypass was requested as confirmed but returned disputed because
+the reviewer cited a comparison line as counterevidence. The report
+therefore gave it no priority action. Staging stays an instruction that
+the CLI discloses and does not enforce.
+
 ## Sources
 
 [1] [google/eng-practices/review/reviewer/standard.md](https://github.com/google/eng-practices/blob/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/standard.md)

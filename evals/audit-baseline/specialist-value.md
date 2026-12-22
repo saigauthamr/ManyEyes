@@ -88,11 +88,12 @@ Claude current standard attempt represents an omitted procedure.
 
 ## Follow-up
 
-Keep the four guides and evidence plumbing available. Reopen #34 for a
-standard Claude replay that proves staged contributions actually happened.
-The audit skill now puts the guide and staging steps at the preflight
-handoff, where the successful current run skipped them. That instruction
-change has offline coverage only. When Codex usage is available and
+Keep the four guides and evidence plumbing available. #34 was reopened
+for the skipped guides. A later standard Claude run at 282553d
+[staged all four families](specialists.md#claude-composition-replay).
+That run had no matched prior or plain arm and followed changes made on
+the same fixture, so it is excluded from the results above and supports
+no claim about guide value. When Codex usage is available and
 additional live spend is approved, repeat the bounded comparison with
 resolved model identities and a scorer who has not seen the arm mapping.
 Keep #35 open until a supported decision improvement is reproducible or

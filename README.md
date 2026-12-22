@@ -101,6 +101,7 @@ For a standard audit, the skill loads each applicable family by calling
 `manyeyes audit --repo PATH --resume DIRECTORY --guide FAMILY`. The
 investigator records one checked contribution at a time. The checkpoint
 retains those findings and their criterion versions for the final report.
+The report lists each family without a saved contribution as unreviewed.
 Resume verifies the input, catalog and contribution digests before reuse.
 If an earlier version's checkpoint cannot be resumed, start a fresh audit
 and keep the prior report directory.
