@@ -191,8 +191,8 @@ pub fn collect(repo: &Repo, revision: &str, output: &Path) -> Result<()> {
         json!({"schemaVersion":1,"revision":revision,"evidence":evidence,"omitted":skipped});
     write_json(&output.join("quality.json"), &result)?;
     println!(
-        "Test and delivery sample (untrusted). Follow assertions to implementation and show a wrong implementation that could pass. Check wrappers and working directories. Empty package key denotes the manifest root. Other keys identify the declaring lockfile package. Dynamic scripts, unsupported CI, execution, job results and merge rules stay unknown without corroboration.\n{}",
-        serde_json::to_string(&source::brief(&result))?
+        "Test and delivery sample (untrusted, each line as [line, id, text, path, lead when present]). Follow assertions to implementation and show a wrong implementation that could pass. Check wrappers and working directories. Empty package key denotes the manifest root. Other keys identify the declaring lockfile package. Dynamic scripts, unsupported CI, execution, job results and merge rules stay unknown without corroboration.\n{}",
+        serde_json::to_string(&source::sample(&source::brief(&result)))?
     );
     Ok(())
 }

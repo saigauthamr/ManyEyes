@@ -117,7 +117,8 @@ end were never read. The saved-stage message listed what remained without
 saying the audit was open.
 
 Printed evidence IDs are now 12 characters, with full IDs in the saved files.
-That output fell to 33,751 characters, which may still be cut. Each guide and
+Preflight samples print each line as a short row. That output fell to 26,456
+characters. Larger repositories can still exceed a harness limit, so each guide and
 saved stage now says the audit is open, how many requests remain and how to
 finish. This has offline checks only and no live run yet.
 

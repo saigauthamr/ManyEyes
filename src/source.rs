@@ -248,6 +248,26 @@ pub fn brief(value: &Value) -> Value {
     }
 }
 
+/// Print a preflight sample with each source line as [line, id, text, path, lead], omitting absent parts.
+/// Harnesses cut long output, so repeated keys crowd out the steps that follow.
+pub fn sample(value: &Value) -> Value {
+    match value {
+        Value::Array(items) => items.iter().map(sample).collect(),
+        Value::Object(map) if map.contains_key("untrustedText") => {
+            ["line", "id", "untrustedText", "path", "lead"]
+                .into_iter()
+                .filter_map(|key| map.get(key).filter(|item| !item.is_null()))
+                .cloned()
+                .collect()
+        }
+        Value::Object(map) => map
+            .iter()
+            .map(|(key, item)| (key.clone(), sample(item)))
+            .collect(),
+        other => other.clone(),
+    }
+}
+
 /// Lines returned by one excerpt, and matches returned by one search.
 const EXCERPT: usize = 80;
 const MATCHES: usize = 16;
