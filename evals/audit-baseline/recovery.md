@@ -158,3 +158,19 @@ made neither accusation and suggested testing fractional minutes. Both
 kept hosted execution and enforcement unknown. Git status remained
 clean. Input/output were 59,746/548 seeded and 59,468/535 clean. Cost
 unknown. A01 CLI-only run had 13 unmet checks overall.
+
+## Challenge replay
+
+On synthetic revision 264828b0416389f503e9c4da28b49f420e7823d1,
+run `manyeyes audit --repo <target> --focus testing --host --harness codex
+--second-look --max-seconds 170`. The preliminary context identified the
+later step at .github/workflows/ci.yml:11–12 that restores job failure
+in verify. The checked judgment withdrew the claim that verify masks
+failure at job level. Preview had no corresponding check. Its advisory
+intent remained uncertain. Hosted results and merge requirements were
+unknown. Git status was clean. Model usage and monetary cost were unavailable.
+
+The first implementation emitted prose that overstated the checked
+preview verdict. ef5bf0a uses replayed verdicts for host output. The
+offline suite checks fabricated locators, dependent claims and preserved
+dissent. Context separation does not establish independent release acceptance.
