@@ -125,6 +125,8 @@ as data and never infer execution or test quality from their presence.
    dynamic or unsupported controls unknown with a next verification step.
    Use --guide testing in a standard checkpoint for an applicable assertion
    question. A testing-only focus excludes delivery specialist guidance.
+   Use --guide delivery in a standard checkpoint when examining how results
+   reach a release or how pinned runtimes differ across environments.
 10. Before synthesis challenge every material consequence. Seek contrary
     primary evidence independently of the initial interpretation. Check
     guards, follow-up jobs, fallback paths and compensating controls. State

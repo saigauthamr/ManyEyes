@@ -211,6 +211,55 @@
         }
       ],
       "guide": "Trace declarations through wrappers and selection to test paths. Inspect integration and unit layers for a check that would reject the same change. Treat a candidate mutant as a prediction until an approved run exists. Give the smallest independent assertion for one missed boundary or failure. Keep discovery, execution, passing status and effectiveness distinct. Delivery and merge enforcement require their own investigation."
+    },
+    {
+      "id": "delivery.release-path",
+      "version": 1,
+      "family": "delivery",
+      "description": "Trace a release decision across steps and jobs",
+      "applicability": "A build or test precedes merge, publish or deployment",
+      "evidenceNeeds": [
+        "Entrypoint and wrapper",
+        "Working directory",
+        "Conditions and job dependencies",
+        "Hosted settings or explicit unknown"
+      ],
+      "state": "runnable",
+      "requires": [
+        "shared.evidence"
+      ],
+      "sources": [
+        {
+          "url": "https://github.com/github/docs/blob/c31498743de93403add24bf4f5ffcfe7812433c4/content/actions/reference/workflows-and-actions/workflow-syntax.md",
+          "license": "CC-BY-4.0",
+          "use": "reference"
+        }
+      ],
+      "guide": "Identify the intended release event and follow the actual wrapper through the working directory, exit status and subsequent result consumers. Look for allowed failures, explicit outcome checks, skipped jobs and reusable workflow inputs. Then inspect whether the release job depends on the restoring gate and which conditions apply. Keep workflow prediction, observed result, merge protection and deployment approval separate. A missing or stale hosted report cannot establish protection. Ask for a revision-bound negative trace, or the specific required check and environment policy."
+    },
+    {
+      "id": "delivery.reproducible-runtime",
+      "version": 1,
+      "family": "delivery",
+      "description": "Attribute locked constraints and trace reproducibility",
+      "applicability": "A deployment runtime may differ from the build runtime",
+      "evidenceNeeds": [
+        "Root and locked package engines",
+        "Install command and lockfile",
+        "Actual runtime or version declaration"
+      ],
+      "state": "runnable",
+      "requires": [
+        "shared.evidence"
+      ],
+      "sources": [
+        {
+          "url": "https://github.com/npm/cli/blob/7acc37758c66bd6c7fb04d80e21b61c2e886a71a/docs/lib/content/configuring-npm/package-json.md",
+          "license": "Artistic-2.0",
+          "use": "reference"
+        }
+      ],
+      "guide": "Match each engine constraint to the root package or the exact locked dependency. Compare declared support, CI matrix versions and the deployment runtime. Distinguish npm ci from a floating install and advisory metadata from strict checks. Check whether a newer runtime for build only is intentional and whether production uses the constrained package. Recommend the smallest correction, such as adjusting the selected runtime or pinning a compatible dependency. Verify with a trusted install or build trace at the same revision."
     }
   ]
 }

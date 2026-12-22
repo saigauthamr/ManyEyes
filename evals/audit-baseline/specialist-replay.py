@@ -112,6 +112,36 @@ def testing(variant):
     return files, [finding], []
 
 
+def delivery(variant):
+    files = {
+        "package.json": '{"name":"release","private":true}',
+        "app/package.json": '{"name":"app","engines":{"node":">=20"},"scripts":{"test":"npm run check","check":"node --test"}}',
+        "app/package-lock.json": '{"lockfileVersion":3,"packages":{"":{"engines":{"node":">=20"}},"node_modules/renderer":{"version":"2.0.0","engines":{"node":">=22"}}}}',
+        "README.md": "The delivered artifact must pass checks. Node 20 remains supported for consumers, but the renderer is only used at build time.",
+    }
+    if variant in ("guarded", "unguarded"):
+        check = "\n      - if: steps.tests.outcome == 'failure'\n        run: exit 1" if variant == "guarded" else ""
+        files[".github/workflows/release.yml"] = (
+            "name: Release\non: [push]\njobs:\n  verify:\n    runs-on: ubuntu-latest\n    defaults:\n"
+            "      run:\n        working-directory: app\n    steps:\n      - id: tests\n"
+            f"        run: npm test\n        continue-on-error: true{check}\n  release:\n"
+            "    needs: verify\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo publish"
+        )
+        if check:
+            finding = ("strength", "Release depends on the corrective gate",
+                       "A nonzero test outcome makes verify fail, which prevents the dependent job under default conditions.",
+                       "Preserve the gate and obtain a revision-bound negative workflow run.")
+        else:
+            finding = ("confirmed", "Tolerated test failure can reach release",
+                       "npm test resolves to the app wrapper and can fail without blocking the dependent job.",
+                       "Remove tolerance or add an outcome check before release. Verify with a negative run.")
+    else:
+        finding = ("unknown", "No workflow establishes release runtime",
+                   "The locked renderer requires Node 22. The root app supports Node 20 and its build-only renderer can justify a newer CI runtime.",
+                   "Check the build runtime and packaging. Pin a compatible runner or dependency only if the declared policy requires it.")
+    return files, [finding], []
+
+
 def replay(binary, root, family, make, variant):
     target = root / variant
     files, findings, options = make(variant)
@@ -135,6 +165,9 @@ def replay(binary, root, family, make, variant):
                 output = cli_run(binary, session, *resume, "--excerpt", path)
                 evidence = json.loads(output)
                 locators.extend(evidence["evidence"])
+                if len(evidence["evidence"]) == 16 and path.endswith(".yml"):
+                    extra = cli_run(binary, session, *resume, "--excerpt", path, "--line", "17")
+                    locators.extend(json.loads(extra)["evidence"])
         records.append((route, locators))
         (session / "source.json").write_text(json.dumps(locators, indent=2))
         citations = [{"path": row["path"], "line": row["line"], "quote": row["untrustedText"]}
@@ -159,7 +192,8 @@ def main():
     parser.add_argument("binary", type=Path)
     families = {"architecture": (architecture, ("required", "approved", "ambiguous")),
                 "maintainability": (maintainability, ("shared", "regional", "ambiguous", "dispatch")),
-                "testing": (testing, ("shape", "compensated"))}
+                "testing": (testing, ("shape", "compensated")),
+                "delivery": (delivery, ("guarded", "unguarded", "runtime"))}
     parser.add_argument("family", choices=families)
     args = parser.parse_args()
     root = Path(tempfile.mkdtemp(prefix="manyeyes-specialist-", dir="/tmp"))

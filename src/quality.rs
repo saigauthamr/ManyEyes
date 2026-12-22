@@ -159,6 +159,9 @@ pub fn collect(repo: &Repo, revision: &str, output: &Path) -> Result<()> {
                 "test(",
                 "continue-on-error",
                 "run:",
+                "if:",
+                "needs:",
+                "uses:",
                 "working-directory:",
                 "node-version:",
             ]
