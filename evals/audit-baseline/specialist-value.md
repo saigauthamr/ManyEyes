@@ -1,12 +1,100 @@
 # Specialist value comparison
 
-**At c73edce the decision rule reports one supported improvement, on Codex
-maintainability. Claude is inconclusive.** Neither harness regressed
-against the frozen version. Both ManyEyes versions missed a delivery defect
-that plain Claude found in every run, because the CLI withheld the
-workflow. Keep #34 and #35 open. The
-[first comparison](#matched-comparison) at 282553d and the
-[Haiku attempt](#earlier-attempt-at-d6eb1d0) are kept below.
+**At ac9eed0 the decision rule reports supported improvements in both
+harnesses, with no false positives and no material regression.** Claude
+improved on maintainability and testing. Codex improved on maintainability
+and delivery, where the gain comes from access to the workflow. The
+evidence is one synthetic target per comparison with three repeats per
+arm. The [second](#second-comparison-at-c73edce),
+[first](#matched-comparison) and [Haiku](#earlier-attempt-at-d6eb1d0)
+attempts are kept below. Independent acceptance in #26 remains open.
+
+## Third comparison at ac9eed0
+
+ac9eed0 includes the closing check from 4dcb6cc and the
+[workflow filter exception](../../docs/adr/0006-workflow-secret-references.md).
+The [new target, key and unchanged rule](specialist-third.md) were committed
+in ac9eed0 before any run. The target revision is
+4968cf9b8bc9901f94daa2da0c58ae336def79b1. Models, limits, caps and the
+frozen arm c4e4cbe match the earlier comparisons.
+
+```sh
+uv run --offline --no-project python evals/audit-baseline/specialist-third.py <target>
+uv run --offline --no-project python evals/audit-baseline/specialist-comparison.py \
+  <c4e4cbe-worktree> . <target> --repeats 3 --claude "<launcher for the Claude account>"
+```
+
+All 20 runs completed without retries. Claude served claude-sonnet-5-6 in
+all ten. Every decision report produced passed offline validation and the
+target was unchanged. Claude reported USD 1.47, excluding the model check.
+
+| Expected decision, runs of 3 | Claude plain | Claude frozen | Claude current | Codex plain | Codex frozen | Codex current |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Architecture · returns skip the audit ledger | 3 | 3 | 3 | 1 | 3 | 3 |
+| Maintainability · new condition is sold by default | 0 | 0 | 3 | 0 | 0 | 2 |
+| Testing · sale test accepts a missing user | 0 | 1 | 3 | 0 | 3 | 3 |
+| Delivery · publish ignores failed tests | 2 | 0 | 3 | 0 | 0 | 3 |
+| Total of 12 | 5 | 4 | 12 | 1 | 6 | 11 |
+
+No run reported a misleading control or another false claim. Both focused
+current delivery runs found the delivery decision. Case labels: Claude
+plain 6/15/19, frozen 2/4/16, current 9/12/13, focused 18. Codex plain
+1/7/11, frozen 3/8/17, current 5/10/20, focused 14.
+
+### Rule outcome
+
+- **Claude.** Maintainability and testing meet the rule. Delivery does not,
+  because plain also found it twice.
+- **Codex.** Maintainability and delivery meet the rule. As declared before
+  the runs, the delivery gain over frozen shows file access, not guide value.
+- **Sensitivity.** The scorer called two maintainability zeros close, cases
+  1 and 11. Both are Codex plain. Crediting both would remove the Codex
+  maintainability improvement. The Claude results would not change.
+- **Across targets.** Codex maintainability met the rule on the second and
+  third targets. Claude has met it only on the third.
+- **Closing check.** All six standard current runs staged all four families
+  without an omission. One Claude run tried to close with none staged. The
+  CLI refused and the run then loaded each guide and staged it. That run
+  drafted its findings before loading a guide, so its result supports the
+  workflow as a whole rather than the guide text.
+
+### Per-family results of the current standard runs
+
+Six runs, three per harness. All 69 stored citations matched the revision.
+Matching shows that the text exists, not that the interpretation is right.
+
+| Family | Expected decision found | Missed | False positives | Unknown claims | Recorded dissent | Guide bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Architecture | 6 | 0 | 0 | 0 | 0 | 1,560 |
+| Maintainability | 5 | 1 | 0 | 1 | 0 | 1,583 |
+| Testing | 6 | 0 | 0 | 0 | 0 | 1,080 |
+| Delivery | 6 | 0 | 0 | 0 | 0 | 3,501 |
+
+The miss is a Codex run that recorded only the intentional reorder levels.
+Retain all four procedures. Time and tokens per family are not separable.
+
+| Arm | Runs | Seconds | Guide bytes | Input tokens including cached | Output tokens | Reported USD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Claude plain standard | 3 | 19.7 | 0 | 39,092 | 2,174 | 0.058 |
+| Claude frozen standard | 3 | 36.0 | 0 | 105,462 | 4,098 | 0.146 |
+| Claude current standard | 3 | 61.4 | 7,724 | 272,449 | 8,350 | 0.252 |
+| Claude current focused | 1 | 39.6 | 3,501 | 118,296 | 4,136 | 0.105 |
+| Codex plain standard | 3 | 27.5 | 0 | 66,164 | 822 | unknown |
+| Codex frozen standard | 3 | 42.8 | 0 | 124,361 | 1,338 | unknown |
+| Codex current standard | 3 | 57.3 | 7,724 | 271,757 | 1,787 | unknown |
+| Codex current focused | 1 | 35.9 | 3,501 | 155,807 | 1,209 | unknown |
+
+### Limits
+
+A fresh agent context scored shuffled answers without the arm mapping or
+rule, and no score was changed. Withheld-file notes make frozen answers
+recognizable. The implementer wrote the targets, keys and product changes
+and knew every earlier fix. The targets are small and seeded with one
+defect per family. Results may not carry over to large or real projects.
+Codex does not report the served model or its cost.
+
+Saving a stage before loading its guide fails with an unhelpful missing-file
+error. The affected run recovered.
 
 ## Second comparison at c73edce
 
