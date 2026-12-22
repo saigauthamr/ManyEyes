@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
-const CATALOG: &str = include_str!("../knowledge/catalog.json");
+pub const CATALOG: &str = include_str!("../knowledge/catalog.json");
 
 #[derive(Subcommand)]
 pub enum Command {
@@ -180,9 +180,68 @@ pub fn invoke(command: Command) -> Result<()> {
     Ok(())
 }
 
+pub fn select(family: &str) -> Result<(Value, Vec<String>)> {
+    let catalog: Catalog = serde_json::from_str(CATALOG)?;
+    select_from(&catalog, family)
+}
+
+fn select_from(catalog: &Catalog, family: &str) -> Result<(Value, Vec<String>)> {
+    let index = catalog.validate()?;
+    let mut entries = Vec::new();
+    let mut visited = BTreeSet::new();
+    for entry in &catalog.entries {
+        if entry.family == family && entry.state == "runnable" {
+            visit(
+                &entry.id,
+                &index,
+                &mut BTreeSet::new(),
+                &mut visited,
+                &mut entries,
+            )?;
+        }
+    }
+    ensure!(
+        !entries.is_empty(),
+        "Trusted guide unavailable for {family}. Use knowledge list for supported criteria."
+    );
+    let guides: Vec<_> = entries
+        .iter()
+        .filter_map(|entry| entry.guide.clone())
+        .collect();
+    let metadata: Vec<_> = entries.iter().map(|entry| json!({
+        "id":entry.id,"version":entry.version,"bytes":entry.guide.as_ref().map_or(0, String::len),
+        "reason":if entry.state=="runnable" {"Requested audit focus"} else {"Required shared reference"}
+    })).collect();
+    Ok((
+        json!({"schemaVersion":1,"family":family,"criteria":metadata,
+        "guideBytes":guides.iter().map(String::len).sum::<usize>(),
+        "catalogBytes":0,"catalogDigest":crate::repo::hash(CATALOG.as_bytes())}),
+        guides,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn focused_payload_omits_unrelated_large_guide_and_fails_when_unavailable() {
+        let mut catalog: Catalog = serde_json::from_str(CATALOG).unwrap();
+        let (original, content) = select_from(&catalog, "delivery").unwrap();
+        let sources = serde_json::to_value(&catalog.entries[1].sources).unwrap();
+        let unrelated = catalog
+            .entries
+            .iter_mut()
+            .find(|entry| entry.family == "architecture")
+            .unwrap();
+        unrelated.guide = Some("Z".repeat(16000));
+        unrelated.state = "runnable".into();
+        unrelated.sources = serde_json::from_value(sources).unwrap();
+        let (selected, payload) = select_from(&catalog, "delivery").unwrap();
+        assert_eq!(selected, original);
+        assert_eq!(payload, content);
+        assert!(select_from(&catalog, "testing").is_err());
+    }
 
     #[test]
     fn catalog_rejects_invalid_metadata_and_dependencies() {

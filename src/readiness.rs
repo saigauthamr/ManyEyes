@@ -14,13 +14,14 @@ pub enum Focus {
     #[default]
     Standard,
     Testing,
+    Delivery,
     Architecture,
     Maintainability,
 }
 
 impl Focus {
     pub fn testing(self) -> bool {
-        matches!(self, Self::Standard | Self::Testing)
+        matches!(self, Self::Standard | Self::Testing | Self::Delivery)
     }
 }
 

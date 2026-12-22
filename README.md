@@ -40,7 +40,8 @@ claude \
   --allowedTools 'Bash(manyeyes audit --repo *)'
 ```
 
-In Claude Code, run `/manyeyes:audit /absolute/path/to/repo`.
+In Claude Code, run `/manyeyes:audit /absolute/path/to/repo` or
+`/manyeyes:delivery /absolute/path/to/repo` for release gates.
 
 ## Run with Codex
 
@@ -49,9 +50,9 @@ the location Codex scans. Both harnesses use the same skill and CLI.
 Keep the target outside the session and any other writable roots.
 
 ```bash
-mkdir -p .agents/skills/audit
+mkdir -p .agents/skills
 mkdir -m 700 reports
-cp "$manyeyes_source/plugin/skills/audit/SKILL.md" .agents/skills/audit/
+cp -R "$manyeyes_source/plugin/skills/." .agents/skills/
 TMPDIR="$PWD/reports" \
   codex exec --ignore-user-config --ignore-rules --ephemeral --skip-git-repo-check \
   --sandbox workspace-write \
@@ -67,6 +68,9 @@ session. The two temporary path exclusions prevent the sandbox from
 granting write access to additional temporary directories. This setup
 was verified with Codex CLI 0.177.4 on Linux. If it cannot run in your
 environment, use the installed CLI directly from the trusted session.
+Use `$delivery` in place of `$audit` for release gates. A release-only
+request through the audit skill uses the same delivery focus. The CLI
+records criterion IDs, versions and guide bytes in knowledge.json.
 
 ## Apply standards and exceptions
 

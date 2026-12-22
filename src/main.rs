@@ -414,6 +414,14 @@ fn audit(options: Audit) -> Result<()> {
     }
     session.describe();
     if !setup.waiting() {
+        if settings.focus == Focus::Delivery && budget > 0 {
+            let (metadata, guides) = knowledge::select("delivery")?;
+            write_json(&output.join("knowledge.json"), &metadata)?;
+            println!(
+                "Trusted investigation guide\n{metadata}\n{}",
+                guides.join("\n\n")
+            );
+        }
         let completed = session.completed(Activity::Declaration);
         remaining = session.run(&output, budget, |activity| match activity {
             Activity::Maintainability => checks::maintainability(&repo, &revision),

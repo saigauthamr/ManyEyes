@@ -27,6 +27,9 @@ fn criteria(focus: Focus) -> &'static str {
         Focus::Testing => {
             "Compare the assertion with a wrong implementation that would pass. Check other tests and distinguish selection from execution."
         }
+        Focus::Delivery => {
+            "Follow the release path from command outcome through later jobs and gates. Keep hosted enforcement unknown without suitable observations."
+        }
         Focus::Maintainability => {
             "Trace one input through callers and compare outcomes. Check whether separate policies justify the difference."
         }

@@ -140,6 +140,7 @@ impl Inventory {
         let questions = match focus {
             Focus::Standard => "component boundaries, maintainability, tests and delivery",
             Focus::Testing => "tests and delivery",
+            Focus::Delivery => "delivery and release gates",
             Focus::Architecture => "component boundaries",
             Focus::Maintainability => "maintainability",
         };

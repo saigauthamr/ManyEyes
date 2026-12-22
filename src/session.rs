@@ -149,6 +149,7 @@ impl Session {
                         include_str!("components.rs"),
                         include_str!("quality.rs"),
                         include_str!("policy.rs"),
+                        include_str!("../knowledge/catalog.json"),
                         include_str!("../plugin/skills/audit/SKILL.md")
                     )
                     .as_bytes()
