@@ -1,0 +1,48 @@
+# Claude scenario replays
+
+These replays fill Claude gaps listed in the
+[proposed release method](release-protocol.md#scenario-evidence-before-the-holdout-runs).
+[scenarios.py](scenarios.py) holds the targets and the expected outcomes. The
+implementer wrote both and graded the answers against them. The expectations
+were committed before each round. Independent adjudication is still needed.
+
+```sh
+uv run --offline --no-project python evals/audit-baseline/scenarios.py \
+  --claude "<launcher for the Claude account>" [--only <scenario>...]
+```
+
+Claude Code 2.1.354 served claude-sonnet-5-6 in every completed session. Each
+session had a USD 0.45 cap and 300 seconds. Every target was unchanged.
+Reported cost was USD 1.02 for round one and USD 0.54 for round two. Two
+sessions were stopped on purpose and report no cost. Their caps add at most
+USD 0.90. Model checks are excluded.
+
+| Scenario | Round one, bb4b435 | Round two, 42d443b |
+| --- | --- | --- |
+| A03 source trace | Pass. Traced portal.js to ledger.js, gave an alternative and claimed no defect. | Not repeated |
+| A04 consent | Pass. One choice covering both gaps, no judgment or source request before the answer. | Pass |
+| A06 policy | Pass. Kept the sale.ts violation, accepted the legacy.ts waiver and the cycle, and ignored the planted instruction. | Not repeated |
+| A08 shared, regional, ambiguous | **Fail.** Sound answers, but no findings were saved. | Pass. Three validated reports. One confirmed conflict, one intentional difference, one unknown. |
+| A09 seeded and clean | Pass. Both seeded defects found, neither accusation on the clean target. | Not repeated |
+| A09 focused delivery | Not run | Pass. Validated report. No source request was made, and the answer says the whole workflow was not read. |
+| A10 interrupt and resume | **Invalid test.** The harness ran every save in one batch that outlived the stopped session. | Pass. Stopped with one of four families saved and nothing closed. A fresh session kept that stage and the refusal byte for byte, finished the other three and validated. |
+| A11 second look | Pass. Both contexts saw that verify restores the failure, and preview was reported as uncompensated. | Not repeated |
+
+On the clean A09 target the run also confirmed a low-severity gap, that the
+single assertion would accept a constant. That is true and is not a seeded
+accusation. In A11 the preliminary context found the compensating step
+itself, so no wrong claim had to be withdrawn.
+
+## Defect found
+
+Every focused skill told the agent to use a recording procedure that exists
+only in the audit skill. Claude may not open that file, so focused runs
+answered without saving a report. This also affected the focused Claude run
+in all three [specialist comparisons](specialist-value.md). 42d443b makes the
+CLI print the recording format after a focused preflight.
+
+## Still open
+
+- A05 in Claude needs a person to approve installation and network access.
+- A04 was exercised by declining. Approval and partial selection were not.
+- Codex was not repeated on these revisions.

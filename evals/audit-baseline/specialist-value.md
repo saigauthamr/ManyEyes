@@ -96,6 +96,11 @@ Codex does not report the served model or its cost.
 Saving a stage before loading its guide fails with an unhelpful missing-file
 error. The affected run recovered.
 
+**Correction.** In all three comparisons the focused current Claude run saved
+no report. Statements that every report produced passed validation did not
+make that visible. The answers were scored, and the standard results are
+unaffected. The [cause was fixed](scenarios.md#defect-found) in 42d443b.
+
 ## Second comparison at c73edce
 
 c73edce keeps recorded consequences in the final answer and separates

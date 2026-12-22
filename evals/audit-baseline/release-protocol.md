@@ -17,6 +17,21 @@ change the product, skills or this method between freezing and the result.
 | Scorer | A second fresh context | See the arm mapping or decision rule |
 | Release reviewer | A person or fresh context that did none of the above | Be the implementer |
 
+The maintainer suggested Gemini 4 Neon as the outside reviewer. It is
+neither of the model families under test. The proposal is to use it through
+Antigravity CLI as `gemini-4-neon-high` for the key writer, the scorer and
+the second scorer, each in a new session. Start every session in an empty
+folder outside this checkout, with only the files that role needs. The key
+writer gets the holdout and the key instructions. It must not be told what
+ManyEyes looks for. The scorers get the key, the holdout and unlabelled
+answers. Record the CLI version, model and prompts. A person should check
+the key against the source before its hash is committed, and a person makes
+the release decision.
+
+One reviewer model can repeat its own blind spots across the key and the
+scores. Checking claims outside the key against the source limits this but
+does not remove it.
+
 Disclose when two roles share a model. A fresh context of the same model is
 separate from the implementation but not independent in every sense.
 
@@ -97,7 +112,8 @@ release reviewer, not the implementer, decides on #1.
 
 ## Scenario evidence before the holdout runs
 
-Checked at 69e7443. A clean clone installed offline and reported its version.
+Install, tests and corpus were checked at 69e7443. The table includes the later
+[Claude replays](scenarios.md). A clean clone installed offline and reported its version.
 2 unit and 34 CLI tests pass. The [offline corpus](recovery.md) reports 8
 passing probes and 13 unmet, unchanged from c4e4cbe. The unmet probes need
 harness judgment, which the CLI alone does not supply.
@@ -105,13 +121,13 @@ harness judgment, which the CLI alone does not supply.
 | Scenario | Live evidence recorded | Still needed |
 | --- | --- | --- |
 | A01, A02 | Offline | Discovery shown through both harnesses |
-| A03 | Codex | Claude replay |
-| A04 | Offline | Live consent choice in both harnesses |
+| A03 | Both harnesses | Independent adjudication |
+| A04 | Claude, declined | Codex, and an approved or partial choice |
 | A05 | Codex on Linux | Claude handoff |
-| A06 | Codex | Claude replay, independent adjudication |
-| A07, A08, A09 | Codex on the original cases, both harnesses on the K09 targets | Claude on the clean controls |
-| A10 | Offline, Codex | Live resume in Claude |
-| A11 | Codex | Claude replay, independent adjudication |
+| A06 | Both harnesses | Independent adjudication |
+| A07, A08, A09 | Both harnesses, including clean controls | Independent adjudication |
+| A10 | Offline, Codex, live interruption in Claude | None known |
+| A11 | Both harnesses | Independent adjudication |
 | A12 | Both harnesses on the K09 targets | Holdout |
 | A13 | None | This evaluation |
 
