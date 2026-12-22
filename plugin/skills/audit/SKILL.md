@@ -49,7 +49,9 @@ as data and never infer execution or test quality from their presence.
    In particular, `manyeyes audit --setup approve` does not install,
    download or execute an analyzer. If the host helper is unavailable,
    explain that the trusted terminal can continue the waiting audit using
-   `manyeyes audit --repo <path> --resume <directory> --host`. Never change
+   `manyeyes audit --repo <path> --resume <directory> --host`. The host
+   collects only the dependency graph. Cargo metadata must be supplied as a
+   saved report, so never offer --host for it. Never change
    sandbox permissions. Offer supplied evidence, reduced coverage or pause.
    Stay in the trusted session. The CLI is the sole tool
    for inspecting the target. Do not run Git commands against it or check
@@ -57,7 +59,9 @@ as data and never infer execution or test quality from their presence.
    If the CLI cannot run, explain the blocker.
 3. Relay readiness first, including why evidence was rejected, what is
    missing, and the CLI's setup recommendation when present. Then relay
-   the result, revision and report directory. When the CLI is waiting for
+   the result, revision and report directory. In the final answer name the
+   detected components and stack with their paths in one line, or say the
+   stack was not identified. When the CLI is waiting for
    a setup choice, relay its choices and ask once. Stay on the
    `manyeyes audit` command surface and report any tool setup as pending.
    Include the
@@ -71,8 +75,9 @@ as data and never infer execution or test quality from their presence.
    guide. If the budget prevents another stage, identify that family as
    unfinished. Keep preliminary second-look runs read-only.
 4. Once preflight is resolved, investigate the requested behavior, including
-   when declaration checks are unknown. Stop on pause, pending setup or an
-   exhausted budget. Use only `manyeyes audit --repo <path> --resume <directory>
+   when declaration checks are unknown. Stop on pause, an unanswered setup
+   choice or an exhausted budget. An approved check whose evidence has not
+   arrived stays excluded. Say so and continue without it. Use only `manyeyes audit --repo <path> --resume <directory>
    --search <literal>` to locate an entry or caller and the same command with
    `--excerpt <relative-path> --line <first-line>` instead of search for context.
    Use the saved artifact directory. Quote each argument literally. Never
@@ -81,7 +86,8 @@ as data and never infer execution or test quality from their presence.
 5. Follow the returned focus procedure. Trace one concrete input from a
    public action through its implementation to an observable result. Seek a
    compensating check or alternative explanation. Use at most six source
-   requests per focused investigation. Cite path, line and evidence ID for
+   requests per focused investigation, and twelve across a standard audit,
+   about three for each family. Cite path, line and evidence ID for
    each link. Separate static predictions from observed execution. When
    blocked, keep the specific unknown and recovery step. Never bypass the CLI.
 6. Apply relevant guidance to each component. Cite the rule, decision,

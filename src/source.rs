@@ -246,7 +246,8 @@ impl Request {
         if self.excerpt.as_deref().is_some_and(|path| !allowed(path)) {
             reason = "Path outside the permitted source scope. Choose a repository-relative regular source file.";
         }
-        let result = json!({"revision":revision,"focus":focus,"procedure":criteria(focus),
+        let request = json!({"search":self.search,"excerpt":self.excerpt,"line":self.line});
+        let result = json!({"request":request,"revision":revision,"focus":focus,"procedure":criteria(focus),
             "limits":"Per request: 32 files, 64 KiB each, 256 KiB total, 16 lines of at most 400 bytes. Committed regular files only.",
             "scanned":scanned,"bytes":bytes,"skippedFilesOrLines":skipped,
             "status":if evidence.is_empty() {"unknown"} else {"observed"},

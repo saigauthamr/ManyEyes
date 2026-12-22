@@ -178,7 +178,7 @@ def replay(binary, root, family, make, variant):
                    "challenge": "Check the alternate route and whether a documented exception or independent contract applies.",
                    "evidence": citations}
                   for index, (status, title, consequence, action) in enumerate(findings)]
-        omit = [f"--omit={name}=budget" for name in
+        omit = [f"--omit={name}=inapplicable" for name in
                 ("architecture", "maintainability", "testing", "delivery")] if focus == "standard" else []
         cli_run(binary, session, *resume, "--record", json.dumps(claims), *omit)
         cli_run(binary, session, "validate", "--repo", str(target), "--artifact", str(audit / "audit.json"))

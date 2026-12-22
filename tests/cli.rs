@@ -87,13 +87,13 @@ impl Fixture {
 /// Close a standard audit whose test does not exercise specialist stages.
 const UNSTAGED: [&str; 8] = [
     "--omit",
-    "architecture=budget",
+    "architecture=inapplicable",
     "--omit",
-    "maintainability=budget",
+    "maintainability=inapplicable",
     "--omit",
-    "testing=budget",
+    "testing=inapplicable",
     "--omit",
-    "delivery=budget",
+    "delivery=inapplicable",
 ];
 
 fn stdout(output: &Output) -> String {
@@ -539,7 +539,7 @@ fn composes_checked_specialist_stages_and_resumes_without_recollection() {
         "--omit",
         "maintainability=inapplicable",
         "--omit",
-        "delivery=budget",
+        "delivery=inapplicable",
     ]);
     assert!(finished.status.success());
     for id in ["cause", "symptom"] {
@@ -1637,6 +1637,12 @@ fn focused_audits_explain_how_to_record_without_the_audit_skill() {
         let ready = f.run(&args);
         let text = stdout(&ready);
         assert!(text.contains("Findings are not saved yet."), "{focus}");
+        for form in [
+            "--search '<literal>'",
+            "--excerpt <path> --line <first line>",
+        ] {
+            assert!(text.contains(form), "{focus} {form}");
+        }
         for field in [
             "--record",
             "status",
@@ -1708,6 +1714,27 @@ fn closing_a_standard_audit_accounts_for_every_specialist() {
         "delivery",
     ] {
         assert!(!audit(&["--record", "[]", "--omit", bad]).status.success());
+    }
+    let spent = [
+        "--record",
+        "[]",
+        "--omit",
+        "architecture=inapplicable",
+        "--omit",
+        "maintainability=budget",
+        "--omit",
+        "delivery=budget",
+    ];
+    let refused = audit(&spent);
+    assert!(!refused.status.success());
+    assert!(
+        stderr(&refused).contains("12 of 12 source requests remain"),
+        "{}",
+        stderr(&refused)
+    );
+    for query in 0..12 {
+        let query = format!("missing-{query}");
+        assert!(audit(&["--search", &query]).status.success());
     }
     assert!(!dir.join("audit.json").exists());
     let done = audit(&[

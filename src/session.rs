@@ -122,6 +122,9 @@ pub fn replace(path: &Path, bytes: impl AsRef<[u8]>) -> Result<()> {
     Ok(())
 }
 
+/// Distinct source requests a standard audit may spend across its four specialists.
+pub const STANDARD_REQUESTS: usize = 12;
+
 impl Session {
     pub fn new(repo: &Repo, revision: &str, settings: Settings) -> Self {
         let activities = [
@@ -338,7 +341,7 @@ impl Session {
     }
 
     /// Require a stated reason for every family without a stage before closing.
-    pub fn omit(&mut self, entries: &[String]) -> Result<()> {
+    pub fn omit(&mut self, entries: &[String], requests: usize) -> Result<()> {
         let unstaged = self.unstaged();
         let mut omitted = std::collections::BTreeMap::new();
         for entry in entries {
@@ -362,6 +365,18 @@ impl Session {
             bail!(
                 "Specialist stages remaining: {}. Nothing was closed. Load each with --guide <family> and save it with --stage <family>. To close without one, repeat this command with --omit <family>=inapplicable or --omit <family>=budget for each.",
                 missing.join(", ")
+            );
+        }
+        let left = STANDARD_REQUESTS.saturating_sub(requests);
+        let early: Vec<&str> = omitted
+            .iter()
+            .filter(|(_, reason): &(&String, &String)| *reason == "budget")
+            .map(|(family, _)| family.as_str())
+            .collect();
+        if left > 0 && !early.is_empty() {
+            bail!(
+                "Nothing was closed. {left} of {STANDARD_REQUESTS} source requests remain, so the budget is not spent. Load --guide <family>, investigate and save a stage for: {}. Repeating an identical request does not count.",
+                early.join(", ")
             );
         }
         self.omitted = omitted;
