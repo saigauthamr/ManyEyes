@@ -582,6 +582,13 @@ fn audit(options: Audit) -> Result<()> {
     {
         println!("{READING} Use at most six requests.\n{RECORDING}");
     }
+    if session.record.is_none() {
+        println!(
+            "Add the next option to this command, keeping both paths as shown.\nContinue this audit with: manyeyes audit --repo {} --resume {}",
+            quoted(&repo.0),
+            quoted(&output)
+        );
+    }
     println!("Artifacts saved to {}", output.display());
     if let Some(harness) = harness {
         if !setup.waiting() && !session.has_work() {
@@ -635,6 +642,11 @@ fn audit(options: Audit) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Quote a path as one literal shell argument.
+fn quoted(path: &Path) -> String {
+    format!("'{}'", path.display().to_string().replace('\'', "'\\''"))
 }
 
 /// Focused skills rely on this text because a harness may not let them open the audit skill.

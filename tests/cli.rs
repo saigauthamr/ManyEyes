@@ -479,6 +479,28 @@ fn discovers_delivery_guide_and_follows_both_failure_paths() {
 }
 
 #[test]
+fn prints_the_full_command_that_continues_an_audit() {
+    let f = Fixture::new(json!({}));
+    f.put("tsconfig.json", "{}");
+    f.put("src/value.ts", "export const value = 4;");
+    f.commit();
+    for options in [
+        &["audit", "--focus", "architecture"][..],
+        &["audit", "--focus", "architecture", "--setup", "decline"],
+    ] {
+        let shown = f.run(options);
+        let dir = artifacts(&shown);
+        let text = stdout(&shown);
+        let command = text
+            .lines()
+            .find_map(|line| line.strip_prefix("Continue this audit with: "))
+            .expect("continuation command");
+        assert!(command.starts_with("manyeyes audit --repo '"));
+        assert!(command.ends_with(&format!("--resume '{}'", dir.display())));
+    }
+}
+
+#[test]
 fn conditional_test_steps_never_count_as_blocking() {
     let f = Fixture::new(json!({"scripts":{"test":"node --test"}}));
     f.put(
