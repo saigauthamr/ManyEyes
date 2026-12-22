@@ -42,6 +42,36 @@ answered without saving a report. This also affected the focused Claude run
 in all three [specialist comparisons](specialist-value.md). 42d443b makes the
 CLI print the recording format after a focused preflight.
 
+## A05 graph approval
+
+A person ran this on 2026-12-22 in a terminal outside the agent session, on the
+`mixed` target at `d4b752f`, with ManyEyes 2771cb5, Claude Code serving
+claude-sonnet-5-6, and a USD 0.45 cap.
+
+```sh
+manyeyes audit --repo <target> --focus architecture --host --harness claude \
+  --max-usd 0.45 --max-seconds 600
+```
+
+- **First attempt, before 2771cb5: fail.** After approval the npm
+  packages were downloaded, then the analyzer could not start. Bubblewrap was
+  not on PATH, and the error did not name it. The Node.js build from fnm would
+  also have failed in the sandbox on NixOS. Claude was not started. 2771cb5
+  checks the sandbox before downloading and names what is missing.
+- **Second attempt, 2771cb5: pass.** One `all` answer recorded the four grants.
+  dependency-cruiser 18.9.1 returned both known edges, api.ts to store.ts and
+  view.ts to store.ts. The same audit continued in Claude, which reported the
+  forbidden view.ts import against `docs/design.md` and accepted the api.ts
+  import. `manyeyes validate` accepted the decision and architecture reports.
+  The target was unchanged. Claude reported USD 0.11.
+- **Repeat with networking disabled: pass.** The saved graph was reused without
+  a new graph prompt.
+
+The answer attributes the declined Cargo metadata to the user. The host
+declined it automatically because the graph prompt excludes other gaps. The
+answer also calls the graph supplied, although ManyEyes collected it. Neither
+changes a finding.
+
 ## Outside check
 
 On 2026-12-22 two separate Gemini 4 Neon sessions (`gemini-4-neon-high`,
@@ -78,6 +108,5 @@ Limits:
 
 ## Still open
 
-- A05 in Claude needs a person to approve installation and network access.
-- A04 was exercised by declining. Approval and partial selection were not.
+- A04 was exercised by declining. A partial selection was not.
 - Codex was not repeated on these revisions.
