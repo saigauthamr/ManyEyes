@@ -145,6 +145,28 @@ Git integrity matched in all cases. Results are static, limited to the
 sample and operator reasoning. No graph install, runtime call or paid
 harness run was used.
 
+## Maintainability walkthrough
+
+At 0c39c7c, run the specialist replay command with `maintainability`.
+On 1b9a5db2, entry.js:3 sends the same eastern item at day four to two
+different predicates. live.js:1 requires more than four days. queued.js:1
+includes day four. README.md:1 requires both to wait. Change queued.js and
+cover both paths at the boundary. This is one predicate edit and a
+regression test. A shared function would couple both callers, which is
+only worthwhile if the policy and ownership stay shared.
+
+On e59d9fb1, contracts explicitly differ. Preserve both. On e144f3c7,
+the timing contract is pending. Report the observed difference without
+confirming a defect. On dd94a3fe, there are no numeric threshold
+comparisons. Adding batch to accept.js:1 alone passes validation but
+routes it to queued at entry.js:3. Add a dispatch contract test and an
+explicit handler. One shared handler map would prevent drift but changes
+how both callers discover supported modes.
+
+The focused and standard routes loaded the same 1,173 guide bytes and
+identical locators per case. The replay recorded and validated eight
+operator-reviewed reports. All four targets stayed intact.
+
 ## Sources
 
 [1] [google/eng-practices/review/reviewer/standard.md](https://github.com/google/eng-practices/blob/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/standard.md)
