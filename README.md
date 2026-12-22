@@ -133,6 +133,8 @@ For a fresh graph, start the audit in the trusted terminal outside the
 target and before entering the sandbox. Use the installed CLI and skill
 from above. On Linux this path requires Bubblewrap with user namespaces,
 npm and a supported Node.js runtime that works inside the namespace.
+After approval, ManyEyes checks both before it downloads anything. On NixOS,
+use a Node.js build from Nix. Builds from fnm or nvm cannot start there.
 Use a private report directory inside the trusted session.
 
 ```bash

@@ -854,6 +854,11 @@ fn host_deadline_stops_tool_descendants_and_allows_denied_retry() {
     )
     .unwrap();
     fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+    for name in ["node", "bwrap"] {
+        let stub = f.scratch.path().join(name);
+        fs::write(&stub, "#!/bin/sh\nexit 0\n").unwrap();
+        fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).unwrap();
+    }
     let mut child = f
         .command()
         .env(
@@ -1306,6 +1311,59 @@ fn offers_setup_only_for_material_gaps_and_preserves_choices() {
             .status
             .success()
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn host_names_an_unusable_sandbox_before_downloading() {
+    use std::{
+        env,
+        io::Write,
+        os::unix::fs::{PermissionsExt, symlink},
+        process::Stdio,
+    };
+    let f = Fixture::new(json!({}));
+    f.put("tsconfig.json", "{}");
+    f.put("app.ts", "import './other';");
+    f.commit();
+    let bin = f.scratch.path().join("only");
+    fs::create_dir(&bin).unwrap();
+    let git = env::split_paths(&env::var_os("PATH").unwrap())
+        .map(|d| d.join("git"))
+        .find(|p| p.is_file())
+        .unwrap();
+    symlink(git, bin.join("git")).unwrap();
+    let started = f.scratch.path().join("npm-started");
+    let stub = |name: &str, body: &str| {
+        let path = bin.join(name);
+        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    stub("node", "exit 0");
+    stub("npm", &format!(": > '{}'; exit 1", started.display()));
+    for expected in [
+        "Bubblewrap (bwrap) was not found on PATH",
+        "could not run inside the Bubblewrap sandbox",
+    ] {
+        let mut child = f
+            .command()
+            .env("PATH", &bin)
+            .args(["audit", "--host", "--focus", "architecture", "--repo"])
+            .arg(&f.repo)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        writeln!(child.stdin.take().unwrap(), "all").unwrap();
+        let result = child.wait_with_output().unwrap();
+        assert!(!result.status.success());
+        let error = stderr(&result);
+        assert!(error.contains(expected), "{error}");
+        assert!(error.contains("Nothing was downloaded"), "{error}");
+        assert!(!started.exists());
+        stub("bwrap", "exit 127");
+    }
 }
 
 #[cfg(unix)]

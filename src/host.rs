@@ -15,7 +15,7 @@ use std::{
     collections::BTreeSet,
     env, fs,
     io::{self, Write},
-    path::Path,
+    path::{Path, PathBuf},
     process::Command,
 };
 
@@ -198,7 +198,7 @@ pub fn resolve(
     resume(None, harness)
 }
 
-pub fn isolated(install: &Path, snapshot: &Path) -> Result<Command> {
+fn sandbox() -> Result<(Command, PathBuf)> {
     let node = env::split_paths(&env::var_os("PATH").unwrap_or_default())
         .filter(|d| d.is_absolute())
         .map(|d| d.join("node"))
@@ -226,10 +226,34 @@ pub fn isolated(install: &Path, snapshot: &Path) -> Result<Command> {
             cmd.args(["--ro-bind", dir, dir]);
         }
     }
+    cmd.arg("--ro-bind").arg(&node).arg("/node");
+    Ok((cmd, node))
+}
+
+/// Starts Node.js in the sandbox so a missing tool is named before any download.
+fn sandbox_ready() -> Result<()> {
+    let (mut cmd, node) = sandbox()?;
+    match run(cmd.args(["/node", "--version"]), 10, LIMIT) {
+        Ok(output) if output.status.success() => Ok(()),
+        Ok(_) => bail!(
+            "Node.js at {} could not run inside the Bubblewrap sandbox. Nothing was downloaded. Check Linux user namespaces, or put a Node.js build first on PATH that needs only /usr, /lib, /lib64 or /nix/store",
+            node.display()
+        ),
+        Err(error)
+            if error
+                .root_cause()
+                .downcast_ref::<io::Error>()
+                .is_some_and(|e| e.kind() == io::ErrorKind::NotFound) =>
+        {
+            bail!("Bubblewrap (bwrap) was not found on PATH. Nothing was downloaded. Install it")
+        }
+        Err(error) => Err(error),
+    }
+}
+
+pub fn isolated(install: &Path, snapshot: &Path) -> Result<Command> {
+    let (mut cmd, _) = sandbox()?;
     cmd.arg("--ro-bind")
-        .arg(node)
-        .arg("/node")
-        .arg("--ro-bind")
         .arg(install)
         .arg("/tool")
         .arg("--ro-bind")
@@ -248,6 +272,7 @@ pub fn isolated(install: &Path, snapshot: &Path) -> Result<Command> {
 }
 
 fn collect(repo: &Repo, revision: &str, plan: &Path, output: &Path) -> Result<Value> {
+    sandbox_ready()?;
     let staging = tempfile::tempdir_in(output)?;
     let snapshot = tempfile::tempdir_in(output)?;
     let (install, _) = tool::install(repo, plan, staging.path(), true, true, true)?;
