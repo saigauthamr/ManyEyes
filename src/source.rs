@@ -233,6 +233,10 @@ fn bare_reference(expression: &str) -> bool {
         })
 }
 
+/// Lines returned by one excerpt, and matches returned by one search.
+const EXCERPT: usize = 80;
+const MATCHES: usize = 16;
+
 impl Request {
     pub fn active(&self) -> bool {
         self.search.is_some() || self.excerpt.is_some()
@@ -247,6 +251,11 @@ impl Request {
             bail!("Use a positive line or a literal search of 1–96 bytes.");
         }
         let mut evidence: Vec<Value> = Vec::new();
+        let limit = if self.search.is_some() {
+            MATCHES
+        } else {
+            EXCERPT
+        };
         let mut scanned = 0;
         let mut bytes = 0;
         let mut skipped = 0;
@@ -294,17 +303,17 @@ impl Request {
                 let Some(line) = line else {
                     if self.search.is_some() {
                         hidden_total += 1;
-                    } else if i + 1 >= self.line && i + 1 < self.line.saturating_add(16) {
+                    } else if i + 1 >= self.line && i + 1 < self.line.saturating_add(EXCERPT) {
                         hidden_total += 1;
                         hidden.push(i + 1);
                     }
                     continue;
                 };
                 if self.search.as_ref().map_or(
-                    i + 1 >= self.line && i + 1 < self.line.saturating_add(16),
+                    i + 1 >= self.line && i + 1 < self.line.saturating_add(EXCERPT),
                     |q| line.contains(q),
                 ) {
-                    if line.len() > 400 || evidence.len() >= 16 {
+                    if line.len() > 400 || evidence.len() >= limit {
                         skipped += 1;
                         reason = "Line or result limit reached. Narrow the query or provide a shorter excerpt.";
                         continue;
@@ -322,7 +331,7 @@ impl Request {
         }
         let request = json!({"search":self.search,"excerpt":self.excerpt,"line":self.line});
         let result = json!({"request":request,"revision":revision,"focus":focus,"procedure":criteria(focus),
-            "limits":"Per request: 32 files, 64 KiB each, 256 KiB total, 16 lines of at most 400 bytes. Committed regular files only.",
+            "limits":format!("Per request: 32 files, 64 KiB each, 256 KiB total, {limit} lines of at most 400 bytes. Committed regular files only."),
             "hiddenLines":hidden,"hiddenLineCount":hidden_total,"scanned":scanned,"bytes":bytes,"skippedFilesOrLines":skipped,
             "status":if evidence.is_empty() {"unknown"} else {"observed"},
             "limitation":if evidence.is_empty() || skipped>0 || hidden_total>0 {Some(reason)} else {None},

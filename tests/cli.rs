@@ -479,6 +479,31 @@ fn discovers_delivery_guide_and_follows_both_failure_paths() {
 }
 
 #[test]
+fn excerpt_returns_eighty_lines_while_search_stays_at_sixteen() {
+    let f = Fixture::new(json!({}));
+    let body: String = (1..=100)
+        .map(|n| format!("export const v{n} = {n};\n"))
+        .collect();
+    f.put("src/long.ts", &body);
+    f.commit();
+    let dir = artifacts(&f.run(&["audit", "--focus", "architecture", "--setup", "decline"]));
+    let saved = dir.to_str().unwrap();
+    let read = |options: &[&str]| -> Vec<Value> {
+        let mut args = vec!["audit", "--resume", saved];
+        args.extend_from_slice(options);
+        let result: Value = serde_json::from_slice(&f.run(&args).stdout).unwrap();
+        result["evidence"].as_array().unwrap().clone()
+    };
+    let first = read(&["--excerpt", "src/long.ts"]);
+    assert_eq!(first.len(), 80);
+    assert_eq!(first[79]["line"], 80);
+    let rest = read(&["--excerpt", "src/long.ts", "--line", "81"]);
+    assert_eq!(rest.len(), 20);
+    assert_eq!(rest[0]["line"], 81);
+    assert_eq!(read(&["--search", "export"]).len(), 16);
+}
+
+#[test]
 fn composes_checked_specialist_stages_and_resumes_without_recollection() {
     let f = Fixture::new(json!({}));
     f.put("tsconfig.json", "{}");

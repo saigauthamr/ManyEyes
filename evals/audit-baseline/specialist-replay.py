@@ -170,8 +170,8 @@ def replay(binary, root, family, make, variant):
                 output = cli_run(binary, session, *resume, "--excerpt", path)
                 evidence = json.loads(output)
                 locators.extend(evidence["evidence"])
-                if len(evidence["evidence"]) == 16 and path.endswith(".yml"):
-                    extra = cli_run(binary, session, *resume, "--excerpt", path, "--line", "17")
+                if len(evidence["evidence"]) == 80 and path.endswith(".yml"):
+                    extra = cli_run(binary, session, *resume, "--excerpt", path, "--line", "81")
                     locators.extend(json.loads(extra)["evidence"])
         records.append((route, locators))
         (session / "source.json").write_text(json.dumps(locators, indent=2))
