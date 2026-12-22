@@ -74,6 +74,10 @@ enum Command {
 
 #[derive(Args, Default)]
 struct Audit {
+    #[arg(long, requires = "harness")]
+    second_look: bool,
+    #[arg(long,requires="resume",conflicts_with_all=["host","search","excerpt","setup","select"],help="Record the investigator's challenged findings as JSON")]
+    record: Option<String>,
     #[arg(long, value_parser=clap::value_parser!(u64).range(1..=86400),default_value_t=180)]
     max_seconds: u64,
     #[arg(long, requires = "harness")]
@@ -127,6 +131,8 @@ fn external(repo: &Repo, path: &Path, message: &str) -> Result<PathBuf> {
 
 fn audit(options: Audit) -> Result<()> {
     let Audit {
+        record,
+        second_look,
         max_seconds,
         max_usd,
         standard,
@@ -343,6 +349,22 @@ fn audit(options: Audit) -> Result<()> {
         .collect::<Vec<_>>()
         .join("\n");
     let setup = readiness.setup(settings.setup, settings.select.as_deref())?;
+    if let Some(raw) = record {
+        if setup.waiting() || session.has_work() || budget == 0 {
+            bail!("Complete pending activities before recording judgments.")
+        }
+        let value: Value = serde_json::from_str(&raw).context("Expected a JSON claim array")?;
+        let result = review::challenged(&repo, &revision, &value, session.perspective.is_some())?;
+        if session.record.is_some() {
+            bail!("Findings already recorded. Resume to inspect them or start a new audit.")
+        }
+        write_json(&output.join("judgments.json"), &value)?;
+        write_json(&output.join("challenge.json"), &result.data)?;
+        session.record = Some(repo::hash(&serde_json::to_vec(&value)?));
+        session.save(&output)?;
+        println!("{}", result.report);
+        return Ok(());
+    }
     if source.active() {
         process::check()?;
         if setup.waiting() {
@@ -377,6 +399,7 @@ fn audit(options: Audit) -> Result<()> {
                 activities: budget - 1,
                 seconds: max_seconds,
                 usd: max_usd,
+                second_look,
             },
             harness,
         );
@@ -406,6 +429,10 @@ fn audit(options: Audit) -> Result<()> {
             }
         })?;
         session.investigate(&repo, &output, &mut remaining)?;
+        if session.record.is_some() {
+            let checked = review::replay(&repo, &revision, &output, session.perspective.is_some())?;
+            println!("Recorded judgments already available.\n{}", checked.report);
+        }
         session.describe();
         if !completed && session.completed(Activity::Declaration) {
             if let Some(cache) = store {
@@ -426,7 +453,48 @@ fn audit(options: Audit) -> Result<()> {
             } else if remaining == 0 {
                 println!("Paused at the activity budget before harness reasoning.");
             } else {
-                let text = harness.start(&repo, &output, max_usd)?;
+                let separate = second_look && remaining >= 2 && session.record.is_none();
+                let cap = if separate {
+                    Some(max_usd.unwrap_or(0.50) / 2.0)
+                } else {
+                    max_usd
+                };
+                if separate && session.perspective.is_none() {
+                    match harness.start(&repo, &output, cap, true, None) {
+                        Ok(review) => {
+                            replace(&output.join("perspective.md"), &review)?;
+                            session.perspective = Some(repo::hash(review.as_bytes()));
+                            session.save(&output)?;
+                        }
+                        Err(err) => {
+                            process::check()?;
+                            eprintln!(
+                                "Preliminary review unavailable: {err}. Continuing with one context."
+                            );
+                        }
+                    }
+                }
+                let perspective = session
+                    .perspective
+                    .as_ref()
+                    .map(|_| fs::read_to_string(output.join("perspective.md")))
+                    .transpose()?;
+                if perspective.is_none() {
+                    println!(
+                        "Single-context challenge. No independent perspective available within the selected budget."
+                    );
+                }
+                harness.start(&repo, &output, cap, false, perspective.as_deref())?;
+                session = Session::resume(&repo, &revision, &output)?;
+                session.verify_artifacts(&output)?;
+                if session.record.is_none() {
+                    bail!(
+                        "No checked findings were recorded. Resume with the audit skill to finish synthesis."
+                    );
+                }
+                let text =
+                    review::replay(&repo, &revision, &output, session.perspective.is_some())?
+                        .report;
                 replace(&output.join("synthesis.md"), &text)?;
                 session.synthesis = Some(repo::hash(text.as_bytes()));
                 session.save(&output)?;

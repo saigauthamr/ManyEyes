@@ -281,6 +281,16 @@ session and do not authenticate an attacker who can replace all records.
 
 ## Review findings and check citations
 
+The audit skill challenges consequences and records its own findings
+through the resumed audit. Review `judgments.json` and `challenge.json`
+for evidence, counterevidence, withdrawn premises and unresolved dissent.
+The default is a single-context check. For an important uncertainty add
+`--second-look` with `--host --harness codex` or `--host --harness claude`.
+This requests a separate preliminary context before synthesis, subject
+to the remaining time and activity count. Two model calls can increase
+usage. The Claude cap is divided between the two calls. See the
+[review decision](docs/adr/0005-review-context.md).
+
 Run `manyeyes review --repo PATH --claims FILE` on a claim sheet stored
 outside the target. It uses a JSON object with `schemaVersion: 1` and a
 `claims` list. Each claim has an `id`, `title`, `action`, and separate

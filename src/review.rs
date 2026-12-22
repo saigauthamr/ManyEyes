@@ -26,6 +26,8 @@ struct Reference {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Claim {
+    challenge: Option<String>,
+    consequence: Option<String>,
     id: String,
     title: String,
     status: Option<String>,
@@ -145,7 +147,7 @@ pub fn assess(repo: &Repo, revision: &str, input: Value) -> Result<Assessment> {
             || !category(&claim.effort)
             || !matches!(
                 requested,
-                "confirmed" | "suspected" | "recommendation" | "unknown"
+                "confirmed" | "suspected" | "recommendation" | "unknown" | "withdrawn" | "strength"
             )
             || claim.dissent.iter().any(|s| !prose(s))
         {
@@ -173,9 +175,11 @@ pub fn assess(repo: &Repo, revision: &str, input: Value) -> Result<Assessment> {
         let status =
             if evidence.iter().any(|r| r["matched"] == false) || !uncertain_premises.is_empty() {
                 "unknown"
+            } else if requested == "withdrawn" {
+                "withdrawn"
             } else if counter.iter().any(|r| r["matched"] == true) || !claim.dissent.is_empty() {
                 "disputed"
-            } else if requested == "confirmed" && evidence.is_empty() {
+            } else if matches!(requested, "confirmed" | "strength") && evidence.is_empty() {
                 "unknown"
             } else {
                 requested
@@ -184,7 +188,7 @@ pub fn assess(repo: &Repo, revision: &str, input: Value) -> Result<Assessment> {
         let (rank, rationale) = priority(status, &claim.severity, &claim.confidence);
         rows.push(json!({"id":claim.id,"title":claim.title,"status":status,"requestedStatus":requested,
             "evidence":evidence,"counterevidence":counter,"dissent":claim.dissent,"uncertainPremises":uncertain_premises,
-            "cause":claim.cause,"severity":claim.severity,"confidence":claim.confidence,"effort":claim.effort,
+            "cause":claim.cause,"dependsOn":claim.depends_on,"challenge":claim.challenge,"consequence":claim.consequence,"severity":claim.severity,"confidence":claim.confidence,"effort":claim.effort,
             "priority":rank,"rationale":rationale,"action":claim.action}));
     }
     let mut roots = BTreeMap::new();
@@ -265,6 +269,11 @@ fn describe(lines: &mut Vec<String>, row: &Value) {
         field("rationale")
     ));
     lines.push(format!("  - Suggested action: {}", plain(field("action"))));
+    for (key, label) in [("consequence", "Consequence"), ("challenge", "Challenge")] {
+        if let Some(text) = row[key].as_str() {
+            lines.push(format!("  - {label}: {}", plain(text)));
+        }
+    }
     if let Some(references) = row["evidence"].as_array() {
         report_references(lines, "Evidence", references);
     }
@@ -284,4 +293,79 @@ fn describe(lines: &mut Vec<String>, row: &Value) {
     if row["requestedStatus"] == "confirmed" && row["status"] == "unknown" {
         lines.push("  - Confirmation withheld because supporting evidence or a premise could not be verified.".into());
     }
+}
+
+pub fn challenged(
+    repo: &Repo,
+    revision: &str,
+    input: &Value,
+    separate: bool,
+) -> Result<Assessment> {
+    let claims = input
+        .as_array()
+        .filter(|list| list.len() <= 16)
+        .context("Expected up to 16 investigator findings.")?;
+    let mut count = 0;
+    for claim in claims {
+        for field in ["challenge", "consequence"] {
+            if !claim[field].as_str().is_some_and(prose) {
+                bail!("Each finding needs a concise consequence and challenge.")
+            }
+        }
+        for key in ["evidence", "counterevidence"] {
+            for item in claim[key].as_array().into_iter().flatten() {
+                count += 1;
+                if count > 64
+                    || !item["path"].as_str().is_some_and(crate::source::allowed)
+                    || !item["quote"]
+                        .as_str()
+                        .is_some_and(|s| !crate::source::restricted(s))
+                {
+                    bail!("Ineligible citation. Use bounded source evidence only.")
+                }
+            }
+        }
+    }
+    let mut result = assess(repo, revision, json!({"schemaVersion":1,"claims":claims}))?;
+    for row in result.data["claims"]
+        .as_array()
+        .context("Missing findings")?
+    {
+        for key in ["evidence", "counterevidence"] {
+            if row[key]
+                .as_array()
+                .is_some_and(|refs| refs.iter().any(|r| r["matched"] != true))
+            {
+                bail!("Rejected unmatched citation. Recheck the committed line before recording.");
+            }
+        }
+    }
+    let mode = if separate {
+        "Separate preliminary context, shared evidence. No vote counting."
+    } else {
+        "Single-context challenge. No independent reviewer."
+    };
+    result.data["reviewMode"] = json!(mode);
+    result.report.push_str(&format!("\n{mode}\n"));
+    Ok(result)
+}
+
+pub fn replay(
+    repo: &Repo,
+    revision: &str,
+    output: &std::path::Path,
+    separate: bool,
+) -> Result<Assessment> {
+    let read = |name: &str| -> Result<Value> {
+        let path = output.join(name);
+        if path.is_symlink() {
+            bail!("Review inputs must be regular files.")
+        }
+        crate::readiness::read_json(&path, crate::repo::LIMIT)
+    };
+    let result = challenged(repo, revision, &read("judgments.json")?, separate)?;
+    if read("challenge.json")? != result.data {
+        bail!("Challenge verdict differs from its supporting evidence. Start a fresh audit.")
+    }
+    Ok(result)
 }

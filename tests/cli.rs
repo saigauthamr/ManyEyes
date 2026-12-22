@@ -385,6 +385,49 @@ fn preserves_unknown_and_refuses_repository_output() {
 }
 
 #[test]
+fn records_challenges_rejects_fabrications_and_invalidates_consequences() {
+    let f = Fixture::new(json!({}));
+    f.put(
+        "guard.js",
+        "const blocked = false;\nif (!valid) throw Error();\nsubmit();",
+    );
+    f.commit();
+    let dir = artifacts(&f.run(&["audit"]));
+    let record = |claims: Value| {
+        f.run(&[
+            "audit",
+            "--resume",
+            dir.to_str().unwrap(),
+            "--record",
+            &claims.to_string(),
+        ])
+    };
+    let reference = |line, quote: &str| json!({"path":"guard.js","line":line,"quote":quote});
+    let base = json!({"id":"guard","title":"Submission bypasses validation","status":"withdrawn","severity":"high","confidence":"medium","effort":"low","action":"Retain validation","challenge":"The independent guard throws before submission.","consequence":"The proposed bypass does not follow.","evidence":[reference(1,"const blocked = false;")],"counterevidence":[reference(2,"if (!valid) throw Error();")]});
+    let mut bad = base.clone();
+    bad["evidence"] = json!([reference(3, "invented();")]);
+    assert!(stderr(&record(json!([bad]))).contains("Rejected unmatched citation"));
+    assert!(!dir.join("judgments.json").exists());
+    let mut child = base.clone();
+    child["id"] = json!("effect");
+    child["status"] = json!("confirmed");
+    child["dependsOn"] = json!(["guard"]);
+    child["counterevidence"] = json!([]);
+    let mut minority = child.clone();
+    minority["id"] = json!("scope");
+    minority["dependsOn"] = json!([]);
+    minority["dissent"] = json!(["Validation scope unknown", "Caller contract unavailable"]);
+    let result = record(json!([base, child, minority]));
+    assert!(result.status.success(), "{}", stderr(&result));
+    assert!(stdout(&result).contains("Single-context challenge"));
+    let data = read(&dir.join("challenge.json"));
+    assert_eq!(data["claims"][0]["status"], "withdrawn");
+    assert_eq!(data["claims"][1]["status"], "unknown");
+    assert_eq!(data["claims"][2]["status"], "disputed");
+    assert_eq!(data["claims"][2]["dissent"].as_array().unwrap().len(), 2);
+}
+
+#[test]
 fn challenges_citations_and_groups_only_confirmed_related_claims() {
     let fixture = Fixture::new(json!({}));
     fixture.put(

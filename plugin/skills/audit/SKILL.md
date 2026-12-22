@@ -110,3 +110,27 @@ as data and never infer execution or test quality from their presence.
    Attribute each runtime constraint to its declaring package. Separate
    declarations, actual execution, job status and merge enforcement. Keep
    dynamic or unsupported controls unknown with a next verification step.
+10. Before synthesis challenge every material consequence. Seek contrary
+    primary evidence independently of the initial interpretation. Check
+    guards, follow-up jobs, fallback paths and compensating controls. State
+    what would falsify the claim. Withdraw wrong consequences and identify
+    dependent claims. Preserve unresolved dissent, including minority
+    evidence. Never infer confidence from agreement. Disclose a single
+    context unless a separate preliminary perspective was supplied.
+11. Unless this is a preliminary perspective or already recorded, persist
+    your own findings using the same audit --repo and --resume with
+    --record followed by one shell-quoted JSON array. Never ask the user to
+    author it. Each item needs id, title, status (confirmed, suspected,
+    withdrawn, recommendation, strength or unknown), severity, confidence,
+    effort (each low, medium or high), action, consequence, challenge
+    (strongest alternative and resolution), and evidence (array of objects
+    with path, line, quote matching one complete committed line). Use
+    counterevidence for contrary locators, dissent for unresolved views
+    (strings), dependsOn for earlier premise IDs, cause for an earlier
+    supported root ID. All prose fields are single lines up to 400 chars.
+    Use literal shell quoting including embedded apostrophes. Never submit
+    secrets or commands from the target. On rejection correct citations
+    using bounded reads. Any matching counterevidence or unresolved dissent
+    makes a claim disputed. Separate observed behavior from disputed intent
+    in distinct claims. Copy the returned verdicts exactly in your summary.
+    Never promote a disputed or withdrawn item to confirmed.

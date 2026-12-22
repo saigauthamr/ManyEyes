@@ -84,6 +84,10 @@ struct Progress {
 #[serde(rename_all = "camelCase")]
 pub struct Session {
     #[serde(default)]
+    pub perspective: Option<String>,
+    #[serde(default)]
+    pub record: Option<String>,
+    #[serde(default)]
     pub synthesis: Option<String>,
     #[serde(default)]
     samples: std::collections::BTreeMap<String, String>,
@@ -132,6 +136,8 @@ impl Session {
             .collect();
         Self {
             synthesis: None,
+            perspective: None,
+            record: None,
             samples: Default::default(),
             runtime: format!(
                 "manyeyes {} / committed only / dirty state unknown / {}",
@@ -232,6 +238,25 @@ impl Session {
     }
 
     pub fn verify_artifacts(&self, directory: &Path) -> Result<()> {
+        if let Some(digest) = &self.perspective {
+            let path = directory.join("perspective.md");
+            if path.is_symlink()
+                || !path
+                    .metadata()
+                    .is_ok_and(|m| m.is_file() && m.len() <= 4 * 1024 * 1024)
+                || hash(&fs::read(path)?) != *digest
+            {
+                bail!("Independent perspective changed. Start a fresh audit.")
+            }
+        }
+        if let Some(digest) = &self.record {
+            let path = directory.join("judgments.json");
+            if path.is_symlink()
+                || hash(&serde_json::to_vec(&read_json(&path, 1024 * 1024)?)?) != *digest
+            {
+                bail!("Investigator judgments changed. Start a fresh audit.")
+            }
+        }
         if let Some(digest) = &self.synthesis {
             let path = directory.join("synthesis.md");
             if path.is_symlink()
