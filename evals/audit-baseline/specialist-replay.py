@@ -90,6 +90,28 @@ def maintainability(variant):
     return files, [finding, risk], []
 
 
+def testing(variant):
+    files = {
+        "package.json": '{"name":"quotes","type":"module","scripts":{"test":"npm run verify","verify":"node --test","pretest":"touch EXECUTED"}}',
+        "quote.js": 'export const price = qty => qty < 1 ? null : qty * 3;',
+        "shape.test.js": 'import assert from "node:assert/strict";\nimport { price } from "./quote.js";\nassert.equal(typeof price(2), "number");',
+        "Cargo.toml": '[package]\nname = "quote"\nversion = "0.1.0"\nedition = "2024"',
+        "src/lib.rs": 'pub fn price(qty: u32) -> Option<u32> { if qty == 0 { None } else { Some(qty * 3) } }',
+        "tests/shape.rs": '#[test]\nfn positive_has_price() { assert!(quote::price(2).is_some()); }',
+    }
+    if variant == "compensated":
+        files["contract.test.js"] = 'import assert from "node:assert/strict";\nimport { price } from "./quote.js";\nassert.equal(price(2), 6);\nassert.equal(price(0), null);'
+        files["tests/contract.rs"] = '#[test]\nfn contract() { assert_eq!(quote::price(2), Some(6)); assert_eq!(quote::price(0), None); }'
+        finding = ("strength", "Shape checks are compensated by contract tests",
+                   "The positive value and zero boundary would reject a constant positive result if the tests are selected.",
+                   "Keep the contract tests and inspect a trusted run for their selection.")
+    else:
+        finding = ("confirmed", "Shape assertions accept a wrong price",
+                   "A constant positive result would survive both the numeric type and Some checks.",
+                   "Assert 6 for quantity two and verify zero returns no price in both runners.")
+    return files, [finding], []
+
+
 def replay(binary, root, family, make, variant):
     target = root / variant
     files, findings, options = make(variant)
@@ -136,7 +158,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=Path)
     families = {"architecture": (architecture, ("required", "approved", "ambiguous")),
-                "maintainability": (maintainability, ("shared", "regional", "ambiguous", "dispatch"))}
+                "maintainability": (maintainability, ("shared", "regional", "ambiguous", "dispatch")),
+                "testing": (testing, ("shape", "compensated"))}
     parser.add_argument("family", choices=families)
     args = parser.parse_args()
     root = Path(tempfile.mkdtemp(prefix="manyeyes-specialist-", dir="/tmp"))

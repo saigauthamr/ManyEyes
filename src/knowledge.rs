@@ -249,6 +249,7 @@ mod tests {
         let (selected, payload) = select_from(&catalog, "delivery").unwrap();
         assert_eq!(selected, original);
         assert_eq!(payload, content);
+        catalog.entries.retain(|entry| entry.family != "testing");
         assert!(select_from(&catalog, "testing").is_err());
     }
 

@@ -123,6 +123,8 @@ as data and never infer execution or test quality from their presence.
    Attribute each runtime constraint to its declaring package. Separate
    declarations, actual execution, job status and merge enforcement. Keep
    dynamic or unsupported controls unknown with a next verification step.
+   Use --guide testing in a standard checkpoint for an applicable assertion
+   question. A testing-only focus excludes delivery specialist guidance.
 10. Before synthesis challenge every material consequence. Seek contrary
     primary evidence independently of the initial interpretation. Check
     guards, follow-up jobs, fallback paths and compensating controls. State
