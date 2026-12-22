@@ -1578,6 +1578,9 @@ fn closing_a_standard_audit_accounts_for_every_specialist() {
         args.extend_from_slice(options);
         f.run(&args)
     };
+    let unguided = audit(&["--record", "[]", "--stage", "testing"]);
+    assert!(!unguided.status.success());
+    assert!(stderr(&unguided).contains("Load the testing guide first with --guide testing"));
     assert!(audit(&["--guide", "testing"]).status.success());
     let staged = audit(&["--record", "[]", "--stage", "testing"]);
     assert!(

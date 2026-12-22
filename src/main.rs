@@ -409,8 +409,11 @@ fn audit(options: Audit) -> Result<()> {
                 bail!("Choose an unfinished specialist in a standard audit.");
             }
             let (metadata, _) = knowledge::select(&family)?;
-            if read_json(&output.join(format!("knowledge-{family}.json")), LIMIT)? != metadata {
-                bail!("Load the current specialist guide before recording.");
+            let guide = output.join(format!("knowledge-{family}.json"));
+            if !guide.exists() || read_json(&guide, LIMIT)? != metadata {
+                bail!(
+                    "Nothing was saved. Load the {family} guide first with --guide {family}, check the judgments against it, then repeat this command."
+                );
             }
             for claim in &mut incoming {
                 let criterion = claim["criterion"]
