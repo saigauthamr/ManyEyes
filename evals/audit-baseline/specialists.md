@@ -1,0 +1,91 @@
+# Specialist comparison baseline
+
+## Reuse decisions
+
+Use these sources as references and write original guides. No upstream
+text, code, diagrams or fixtures were imported. References identify the
+exact files and governing terms. Recheck those terms before incorporating
+any additional file. The release holdouts remain reserved for #26.
+
+| Family and candidate | Fit, maturity and cost | Decision and terms for any future reuse |
+| --- | --- | --- |
+| Architecture · C4-PlantUML [3][4] | Released diagram library with examples and tests. Readable component vocabulary, but a drawn edge cannot prove a runtime dependency. Templates add a rendering dependency and require version upkeep. | Reference map conventions. MIT requires preserving copyright and license if copied. |
+| Architecture · ArchUnit [5][6] | Published JVM library with composable tests for dependencies and cycles. Useful executable rules for Java bytecode. Requires build artifacts and a Java toolchain. | Reference checks and consider integration for Java. Apache-2.0 requires preserving applicable notices and marking modified files. |
+| Maintainability · Google review standard [1][2] | Established reviewer handbook. Balances code health and delivery, but leaves behavioral equivalence and migration cost to the investigator. A small reference, with no runtime dependency. | Reference the decision principle. CC BY 3.0 requires credit and applicable license and modification information for redistributed adaptations. |
+| All four · Engineering Skills criteria [7][8] | Released audit with stable IDs, applicability and linked guides. Useful as a benchmark arm. Bundling it would couple ManyEyes to another catalog and require tracking separate prose terms. | Reference and compare. Markdown is CC BY 4.0. Any adaptation must credit MatiDegli, link the source and license, and identify modifications. MIT applies separately to code. |
+| Testing · Stryker introduction [9][10] | Worked mutation example makes escape behavior concrete. The example is a teaching reference. Integration would require language-specific execution grants, tooling and extra runtime. | Reference the counterexample method. Apache-2.0 repository license. Preserve applicable notices with any future reuse. |
+| Testing · Testing Library guiding principles [11][12] | Published docs and short guidance connecting tests to user behavior. Most applicable to UI. Gives a portable check on intent, with no need to install the library. | Reference as a test design principle. MIT copyright and license must accompany copied substantial portions. |
+| Delivery · GitHub Actions workflow syntax [13][14] | Platform reference covers step and job failure semantics. Directly useful when inputs match the host. Conditions, reusable workflows and branch settings still require separate evidence. Track platform and version. | Reference current semantics at the pinned revision. CC BY 4.0 requires attribution, license and change identification for redistributed adaptation. |
+| Delivery · npm package.json reference [15][16] | CLI documentation explains advisory engines and package declarations. Small, useful companion to workflow semantics. Lockfile and actual runtime still determine applicability. | Reference package behavior. Artistic-2.0 governs npm application materials under the repository license. Review exact distribution terms before copying. |
+
+Original ManyEyes material is needed for bounded evidence selection,
+causal checks, decision trade-offs, authority, coverage and cross-stack
+fallbacks. A catalog entry, diagram, reported mutant or CI declaration alone
+cannot establish an engineering consequence.
+
+## Frozen offline invocation
+
+From a refreshed ManyEyes checkout, use a detached worktree at
+`c4e4cbeec1d68caf13e0e9c3e0d7902f22ec3347`. With the locked crates
+already cached, run inside that worktree:
+
+```sh
+cargo build --locked --offline
+uv run --offline --no-project python evals/audit-baseline/corpus.py
+```
+
+Observed exit 1 with 13 unmet probes and 8 explicit passes. All nine targets
+regenerated at their expected revisions and passed integrity checks. No
+model or paid API ran. The runner writes commands, output, file inventories
+and timings under the printed temporary directory. Comparison uses the
+existing [replays](../audit-baseline/recovery.md) for what the prior skill
+has already demonstrated with a harness. Offline CLI misses cannot be
+counted as harness misses.
+
+## Four investigation walkthroughs
+
+| Question | Symptom, causal check and control on the frozen evidence | Existing behavior and proposed delta |
+| --- | --- | --- |
+| Which boundary change should the team make first? | In mixed, the import from web/src/view.ts:1 reaches web/src/store.ts:1 directly. docs/design.md:1 assigns this access to api.ts. web/src/api.ts:1 also reaches storage, but that edge belongs to the allowed adapter. Routing view through the adapter preserves the predicted price of 8 while allowing future policy in one place. Without the design document this is a dependency observation, with intent unknown. [3][5] | CLI notices package structure. Prior harness already found the crossing. Require identifying the permitted adapter and showing which change would otherwise need coordinated edits. |
+| Should US and EU billing share the grace period? | batch.js:3 chooses invoice.js:1 or renew.js:1. At day 8, US charges and EU waits. Shared README.md:1 makes that delay a bug. Regional README.md:1 makes precisely the same output intended. Local correction costs one predicate and a boundary test. A common policy is justified only if the rules share ownership and change together. [1][7] | Prior replay already found the drift and spared the regional control. Require the scope decision and change cost to survive review, including the non-US dispatch assumption. |
+| Would the tests catch a broken conversion? | Seeded index.test.js:4 compares the same computation twice. Substitute a constant zero in reasoning only. Both operands become zero, so the wrong conversion passes that assertion. The clean control compares against 2 and would reject zero. It still leaves fractional values untested. [9][11] | CLI flags the comparison and earlier harness showed the counterexample. Require naming the selected behavior, one plausible fault and the separate facts of selection and execution. |
+| Which test failures could reach a release? | Seeded .github/workflows/ci.yml:12 tolerates failure of the npm test at line 11. Clean removes the tolerance. Also inspect the prior challenge case: verify tolerates the step, but .github/workflows/ci.yml:11–12 checks the original outcome and fails the job. Preview lacks that corrective gate. This evidence establishes conditional job behavior. Merge and deployment controls are unknown. [13][15] | CLI classified the step. Prior harness found the later check. Require following the actual result to its downstream consumers before claiming release impact. |
+
+## Comparison rubric frozen before tuning
+
+Use identical snapshots, request, model, grants, scope, budget and evidence
+access for the prior and specialist workflows. Use both a positive and a
+misleading control per family. Keep labels and answers out of the subject
+and investigator context. Offline replay is acceptable for measuring
+routing and evidence access. Score a recorded engineering judgment only
+if its actual evidence and reasoning are available. Keep any synthetic
+case separate from the independent release holdout.
+
+For each case record denominators and observed counts for correct causal
+conclusions, missed positives, false positives, valid locators, correctly
+preserved unknowns and decisions improved. Count a decision improvement
+only when a supported result changes the action or its priority, with a
+credible competing explanation addressed. Track duration, guide bytes,
+source bytes, tool calls, input and output tokens if metered, and cost if
+observed. Report unknown values explicitly. Compare against prior answers
+before attributing gains to a guide. Use independent scoring when available
+and leave inconclusive gains open.
+
+## Sources
+
+[1] [google/eng-practices/review/reviewer/standard.md](https://github.com/google/eng-practices/blob/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/standard.md)
+[2] [google/eng-practices/LICENSE](https://github.com/google/eng-practices/blob/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/LICENSE)
+[3] [plantuml-stdlib/C4-PlantUML/README.md](https://github.com/plantuml-stdlib/C4-PlantUML/blob/f998c46833daac592f3283ff08d7b8cd7e1558fb/README.md)
+[4] [plantuml-stdlib/C4-PlantUML/LICENSE](https://github.com/plantuml-stdlib/C4-PlantUML/blob/f998c46833daac592f3283ff08d7b8cd7e1558fb/LICENSE)
+[5] [TNG/ArchUnit/README.md](https://github.com/TNG/ArchUnit/blob/1a5365927197c44ff5d144cbcb94a4f4f0554d57/README.md)
+[6] [TNG/ArchUnit/LICENSE](https://github.com/TNG/ArchUnit/blob/1a5365927197c44ff5d144cbcb94a4f4f0554d57/LICENSE)
+[7] [MatiDegli/engineering-skills/skills/auditing-repositories/references/criteria.md](https://github.com/MatiDegli/engineering-skills/blob/c457e8c212452ad1d3eff5bf86371e14325230de/skills/auditing-repositories/references/criteria.md)
+[8] [MatiDegli/engineering-skills/LICENSE-CONTENT](https://github.com/MatiDegli/engineering-skills/blob/c457e8c212452ad1d3eff5bf86371e14325230de/LICENSE-CONTENT)
+[9] [stryker-mutator/stryker-mutator.github.io/blog/2017-01-17-introduction-to-mutation-testing.mdx](https://github.com/stryker-mutator/stryker-mutator.github.io/blob/d601d9b410e73f4c223403767737a2c1f93343bf/blog/2017-01-17-introduction-to-mutation-testing.mdx)
+[10] [stryker-mutator/stryker-mutator.github.io/LICENSE](https://github.com/stryker-mutator/stryker-mutator.github.io/blob/d601d9b410e73f4c223403767737a2c1f93343bf/LICENSE)
+[11] [testing-library/testing-library-docs/docs/guiding-principles.mdx](https://github.com/testing-library/testing-library-docs/blob/db5ce1e4dabd4c5bd65d51b7fa7e87e5dd05c52c/docs/guiding-principles.mdx)
+[12] [testing-library/testing-library-docs/LICENSE](https://github.com/testing-library/testing-library-docs/blob/db5ce1e4dabd4c5bd65d51b7fa7e87e5dd05c52c/LICENSE)
+[13] [github/docs/content/actions/reference/workflows-and-actions/workflow-syntax.md](https://github.com/github/docs/blob/c31498743de93403add24bf4f5ffcfe7812433c4/content/actions/reference/workflows-and-actions/workflow-syntax.md)
+[14] [github/docs/LICENSE](https://github.com/github/docs/blob/c31498743de93403add24bf4f5ffcfe7812433c4/LICENSE)
+[15] [npm/cli/docs/lib/content/configuring-npm/package-json.md](https://github.com/npm/cli/blob/7acc37758c66bd6c7fb04d80e21b61c2e886a71a/docs/lib/content/configuring-npm/package-json.md)
+[16] [npm/cli/LICENSE](https://github.com/npm/cli/blob/7acc37758c66bd6c7fb04d80e21b61c2e886a71a/LICENSE)
