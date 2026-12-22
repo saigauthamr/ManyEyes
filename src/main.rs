@@ -450,6 +450,9 @@ fn audit(options: Audit) -> Result<()> {
         session.synthesis = Some(repo::hash(report.report.as_bytes()));
         session.save(&output)?;
         println!("{}", report.report);
+        if let Some(handoff) = report::handoff(&report.data) {
+            println!("{handoff}");
+        }
         return Ok(());
     }
     if source.active() {
@@ -527,6 +530,11 @@ fn audit(options: Audit) -> Result<()> {
         if session.record.is_some() {
             let checked = verify_report(&repo, &revision, &output, &session)?;
             println!("Reused verified decision report.\n{}", checked.report);
+            if harness.is_none()
+                && let Some(handoff) = report::handoff(&checked.data)
+            {
+                println!("{handoff}");
+            }
         }
         session.describe();
         if !completed && session.completed(Activity::Declaration) {

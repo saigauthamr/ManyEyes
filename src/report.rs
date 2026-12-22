@@ -8,6 +8,31 @@ use std::{fmt::Write, path::Path};
 
 pub const CRITERION: &str = "audit.decision";
 
+/// Remind the session writing the answer what each actionable finding means.
+/// Printed only, so saved reports keep their verified text.
+pub fn handoff(data: &Value) -> Option<String> {
+    let lines: Vec<_> = data["review"]["claims"]
+        .as_array()?
+        .iter()
+        .filter(|row| matches!(row["status"].as_str(), Some("confirmed" | "recommendation")))
+        .map(|row| {
+            let field = |name: &str| review::plain(row[name].as_str().unwrap_or_default());
+            format!(
+                "- {} · {}. {}",
+                field("status"),
+                field("title"),
+                field("consequence")
+            )
+        })
+        .collect();
+    (!lines.is_empty()).then(|| {
+        format!(
+            "Keep these consequences in the final answer. Say what goes wrong as well as what the code does. When space is short, trim readiness, scope and evidence IDs first.\n{}\n",
+            lines.join("\n")
+        )
+    })
+}
+
 pub fn render(
     repo: &Repo,
     revision: &str,

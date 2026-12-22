@@ -118,7 +118,7 @@
     },
     {
       "id": "maintainability.domain-divergence",
-      "version": 1,
+      "version": 2,
       "family": "maintainability",
       "description": "Check equivalent inputs under shared intent",
       "applicability": "Multiple implementations decide the same business outcome",
@@ -138,11 +138,11 @@
           "use": "reference"
         }
       ],
-      "guide": "Start with a public action and locate other consumers of the same decision. Inventory ownership and contractual scope. Compare equivalent inputs at and just after a boundary. Verify each branch and classify convergence, divergence, intentional variation or unresolved intent. Never infer that similar names or values imply one rule. Recommend the smallest justified correction and weigh the cost of coupling independent decisions."
+      "guide": "Start with a public action and locate other consumers of the same decision. Inventory ownership and contractual scope. Compare equivalent inputs at and just after a boundary. Verify each branch and classify convergence, divergence, intentional variation or unresolved intent. Never infer that similar names or values imply one rule. Recommend the smallest justified correction and weigh the cost of coupling independent decisions. An intentional variation answers this criterion only. Continue with change amplification before closing the family."
     },
     {
       "id": "maintainability.change-amplification",
-      "version": 1,
+      "version": 2,
       "family": "maintainability",
       "description": "Trace the files that must change together",
       "applicability": "Feature or behavior requires synchronized edits across consumers",
@@ -162,7 +162,7 @@
           "use": "reference"
         }
       ],
-      "guide": "Choose one realistic policy or feature change. Trace compatible states from entry to validation, dispatch, persistence and test coverage. Identify independently edited tables or branches and show what breaks if one stays old. Check whether generation or a shared source already prevents drift. Estimate effort and risks of local tests, one canonical mapping or leaving intentional variation alone. Complexity metrics only locate leads."
+      "guide": "Choose one realistic policy or feature change. Trace compatible states from entry to validation, dispatch, persistence and test coverage. Identify independently edited lists, tables or branches keyed by the same values and show what breaks if one stays old. Follow a value added to only one of them through every default or fallback, and say whether it fails visibly or silently gives a wrong result. Current agreement between them does not remove this risk. Report it as a recommendation when no present defect exists. Check whether generation or a shared source already prevents drift. Estimate effort and risks of local tests, one canonical mapping or leaving intentional variation alone. Complexity metrics only locate leads."
     },
     {
       "id": "testing.assertion-oracle",

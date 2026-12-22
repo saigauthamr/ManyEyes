@@ -118,6 +118,9 @@ as data and never infer execution or test quality from their presence.
    design amplifies change, and the effort, benefit and downside of a
    local correction versus a shared abstraction. Ask about intent only
    when missing information would change the recommendation.
+   An intentional difference settles only that comparison. Still choose
+   one realistic addition or policy change and trace every place that
+   must change with it.
    For an applicable standard investigation use --guide maintainability on
    the checkpoint before determining whether consolidation helps.
 9. For standard or testing audits trace behavior to its assertions, test
@@ -169,6 +172,9 @@ as data and never infer execution or test quality from their presence.
     families stay excluded. Use stable IDs so later findings can reference
     earlier causes. On resume respect completed stages and retained setup
     refusals. Complete synthesis once with --record '[]' to include the
-    staged claims. Use the checked final verdicts when responding. Name
+    staged claims. Use the checked final verdicts when responding. Keep
+    each reported finding's recorded consequence in the answer, not only
+    the observation. For a weak test, name the wrong behavior that would
+    still pass. Shorten readiness, scope and evidence IDs first. Name
     each family the report lists without a contribution and say whether
     it was inapplicable or unreviewed.

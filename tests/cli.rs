@@ -521,7 +521,13 @@ fn composes_checked_specialist_stages_and_resumes_without_recollection() {
         stamp
     );
     assert_eq!(read(&dir.join("setup.json"))["choice"], "decline");
-    assert!(audit(&["--record", "[]"]).status.success());
+    let finished = audit(&["--record", "[]"]);
+    assert!(finished.status.success());
+    for id in ["cause", "symptom"] {
+        assert!(stdout(&finished).contains(&format!(
+            "- confirmed · {id}. A consumer observes the value."
+        )));
+    }
     let data = read(&dir.join("audit.json"));
     assert_eq!(data["review"]["groups"][0]["symptoms"], json!(["symptom"]));
     assert_eq!(data["review"]["claims"][0]["criterionVersion"], 1);
@@ -529,7 +535,10 @@ fn composes_checked_specialist_stages_and_resumes_without_recollection() {
     let report = fs::read_to_string(dir.join("synthesis.md")).unwrap();
     assert!(report.contains("Specialist delivery · no recorded contribution"));
     assert!(!report.contains("Specialist testing · no recorded contribution"));
-    assert!(!stdout(&audit(&[])).contains("Specialist stages pending"));
+    assert!(!report.contains("Keep these consequences"));
+    let reused = audit(&[]);
+    assert!(!stdout(&reused).contains("Specialist stages pending"));
+    assert!(stdout(&reused).contains("Keep these consequences"));
     assert!(f.validate(&dir.join("audit.json")).status.success());
     fs::write(dir.join("specialist-architecture.json"), "[]").unwrap();
     assert!(stderr(&f.validate(&dir.join("audit.json"))).contains("Specialist judgments changed"));
@@ -587,7 +596,9 @@ fn standard_decision_report_validates_and_rejects_changed_conclusions() {
             .success()
     );
     let row = json!({"id":"rate","title":"Rate has one definition","status":"strength","severity":"low","confidence":"high","effort":"low","action":"Preserve the definition.","consequence":"The sampled module exposes one value.","challenge":"Unexamined consumers may use another value.","evidence":[{"path":"src/value.ts","line":1,"quote":"export const rate = 4;"}]});
-    assert!(record(&json!([row])).status.success());
+    let saved = record(&json!([row]));
+    assert!(saved.status.success());
+    assert!(!stdout(&saved).contains("Keep these consequences"));
     let artifact = dir.join("audit.json");
     let data = read(&artifact);
     assert_eq!(data["state"], "reduced");
