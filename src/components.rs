@@ -87,7 +87,7 @@ pub fn map(repo: &Repo, revision: &str, output: &Path) -> Result<()> {
     write_json(&output.join("components.json"), &result)?;
     println!(
         "Component sample: direct relative JS/TS imports only. Runtime paths, aliases and graph completeness unknown. Check callers, documented boundaries and explicitly allowed cycles before inferring intent.\n{}",
-        serde_json::to_string(&result)?
+        serde_json::to_string(&source::brief(&result))?
     );
     Ok(())
 }

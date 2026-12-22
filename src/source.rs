@@ -233,6 +233,21 @@ fn bare_reference(expression: &str) -> bool {
         })
 }
 
+/// Shorten evidence IDs for display. Saved files keep them in full.
+pub fn brief(value: &Value) -> Value {
+    match value {
+        Value::Array(items) => items.iter().map(brief).collect(),
+        Value::Object(map) => map
+            .iter()
+            .map(|(key, item)| match item.as_str() {
+                Some(id) if key == "id" && id.len() == 64 => (key.clone(), json!(&id[..12])),
+                _ => (key.clone(), brief(item)),
+            })
+            .collect(),
+        other => other.clone(),
+    }
+}
+
 /// Lines returned by one excerpt, and matches returned by one search.
 const EXCERPT: usize = 80;
 const MATCHES: usize = 16;
@@ -338,7 +353,7 @@ impl Request {
             "evidence":evidence});
         let data = serde_json::to_vec_pretty(&result)?;
         replace(&output.join(format!("source-{}.json", hash(&data))), &data)?;
-        println!("{}", String::from_utf8(data)?);
+        println!("{}", serde_json::to_string_pretty(&brief(&result))?);
         Ok(())
     }
 }

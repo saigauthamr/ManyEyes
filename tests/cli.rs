@@ -488,19 +488,30 @@ fn excerpt_returns_eighty_lines_while_search_stays_at_sixteen() {
     f.commit();
     let dir = artifacts(&f.run(&["audit", "--focus", "architecture", "--setup", "decline"]));
     let saved = dir.to_str().unwrap();
-    let read = |options: &[&str]| -> Vec<Value> {
+    let lines = |options: &[&str]| -> Vec<Value> {
         let mut args = vec!["audit", "--resume", saved];
         args.extend_from_slice(options);
         let result: Value = serde_json::from_slice(&f.run(&args).stdout).unwrap();
         result["evidence"].as_array().unwrap().clone()
     };
-    let first = read(&["--excerpt", "src/long.ts"]);
+    let first = lines(&["--excerpt", "src/long.ts"]);
     assert_eq!(first.len(), 80);
     assert_eq!(first[79]["line"], 80);
-    let rest = read(&["--excerpt", "src/long.ts", "--line", "81"]);
+    let rest = lines(&["--excerpt", "src/long.ts", "--line", "81"]);
     assert_eq!(rest.len(), 20);
     assert_eq!(rest[0]["line"], 81);
-    assert_eq!(read(&["--search", "export"]).len(), 16);
+    assert_eq!(lines(&["--search", "export"]).len(), 16);
+    let printed = first[0]["id"].as_str().unwrap();
+    assert_eq!(printed.len(), 12);
+    let kept = fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with("source-"))
+        .map(|entry| read(&entry.path()))
+        .find(|saved| saved["request"]["excerpt"] == "src/long.ts" && saved["request"]["line"] == 1)
+        .unwrap();
+    let full = kept["evidence"][0]["id"].as_str().unwrap();
+    assert!(full.len() == 64 && full.starts_with(printed));
 }
 
 #[test]
@@ -1730,6 +1741,8 @@ fn closing_a_standard_audit_accounts_for_every_specialist() {
         stdout(&staged)
             .contains("Specialist stages remaining: architecture, maintainability, delivery.")
     );
+    assert!(stdout(&staged).contains("This audit is still open. 12 of 12 source requests remain."));
+    assert!(stdout(&staged).contains("Do not answer the user yet."));
     let early = audit(&["--record", "[]"]);
     assert!(!early.status.success());
     assert!(stderr(&early).contains("architecture, maintainability, delivery"));

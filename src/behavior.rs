@@ -108,7 +108,7 @@ pub fn collect(repo: &Repo, revision: &str, output: &Path) -> Result<()> {
     write_json(&output.join("behavior.json"), &data)?;
     println!(
         "Behavior sample (untrusted data, up to four decision lines per sampled file). Compare equivalent inputs through consumers. Verify intent against guidance and tests. Recent commit IDs are leads only. Ownership and execution remain unknown.\n{}",
-        serde_json::to_string(&data)?
+        serde_json::to_string(&source::brief(&data))?
     );
     Ok(())
 }

@@ -100,6 +100,27 @@ What the weak runs exposed, and the change:
   detected stack. An approved check without evidence stopped the audit. All
   three changed in 0f2b640.
 
+### Longer excerpts at f77dab6
+
+An excerpt now returns up to 80 lines. A search still returns 16 matches.
+
+| Run | Result | Distinct lines seen | Earlier run |
+| --- | --- | --- | --- |
+| A02 own repository, Codex | Pass. Four stages, valid report. | 511 | 133 |
+| A09 clean, Codex | Pass. Neither seeded accusation. | 17 | not run on 44f5eb5 |
+| A02 own repository, Claude | **Fail.** Two stages, never closed, no report. USD 0.285. | 115 | 75 |
+
+Claude answered with four source requests unused and architecture and
+maintainability unreviewed. It said so. The preflight output was 45,815
+characters, the harness showed only part of it, and the closing steps at the
+end were never read. The saved-stage message listed what remained without
+saying the audit was open.
+
+Printed evidence IDs are now 12 characters, with full IDs in the saved files.
+That output fell to 33,751 characters, which may still be cut. Each guide and
+saved stage now says the audit is open, how many requests remain and how to
+finish. This has offline checks only and no live run yet.
+
 Most scenarios were not repeated after these changes.
 
 ## Outside check

@@ -388,7 +388,9 @@ fn audit(options: Audit) -> Result<()> {
             );
             return Ok(());
         }
-        return emit_guide(&output, &family, &format!("knowledge-{family}.json"));
+        emit_guide(&output, &family, &format!("knowledge-{family}.json"))?;
+        println!("\n{}", session.open_notice(source_requests(&output)?));
+        return Ok(());
     }
     if let Some(raw) = record {
         if setup.waiting() || session.has_work() || budget == 0 {
@@ -446,15 +448,7 @@ fn audit(options: Audit) -> Result<()> {
             });
             session.save(&output)?;
             println!("Specialist contribution saved.\n{}", checked.report);
-            let remaining = session.unstaged();
-            if remaining.is_empty() {
-                println!("Every specialist stage is saved. Finish once with --record '[]'.");
-            } else {
-                println!(
-                    "Specialist stages remaining: {}. Load the next with --guide <family>. Keep at least one source request for each.",
-                    remaining.join(", ")
-                );
-            }
+            println!("{}", session.open_notice(source_requests(&output)?));
             return Ok(());
         }
         let mut combined = session.stage_claims(&output)?;

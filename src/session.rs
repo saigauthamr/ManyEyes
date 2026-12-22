@@ -345,6 +345,24 @@ impl Session {
         STANDARD_REQUESTS + if self.perspective.is_some() { 6 } else { 0 }
     }
 
+    /// Say what is left, so an unfinished audit is not reported as a result.
+    pub fn open_notice(&self, requests: usize) -> String {
+        let allowance = self.allowance();
+        let left = allowance.saturating_sub(requests);
+        let unstaged = self.unstaged();
+        let next = if unstaged.is_empty() {
+            "Every specialist stage is saved. Finish once with --record '[]'.".into()
+        } else {
+            format!(
+                "Specialist stages remaining: {}. For each, load --guide <family>, investigate, then save it with --record '<JSON array>' --stage <family>. Afterwards finish once with --record '[]'.",
+                unstaged.join(", ")
+            )
+        };
+        format!(
+            "This audit is still open. {left} of {allowance} source requests remain. {next} Do not answer the user yet. A preliminary second look skips saving and closing."
+        )
+    }
+
     /// Hold back two requests for each specialist after the current one.
     pub fn admit(&self, requests: usize) -> Result<()> {
         if self.settings.focus != Focus::Standard {
