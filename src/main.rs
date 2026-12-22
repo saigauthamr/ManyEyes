@@ -84,6 +84,13 @@ struct Audit {
         help = "Checkpoint one specialist contribution before standard synthesis"
     )]
     stage: Option<String>,
+    #[arg(
+        long,
+        requires = "record",
+        conflicts_with = "stage",
+        help = "Close without a specialist, as <family>=inapplicable or <family>=budget, repeatable"
+    )]
+    omit: Vec<String>,
     #[arg(long,requires="resume",conflicts_with_all=["search","excerpt","host","record","setup","select"],help="Load one specialist guide during a standard audit")]
     guide: Option<String>,
     #[arg(long, requires = "harness")]
@@ -144,6 +151,7 @@ fn external(repo: &Repo, path: &Path, message: &str) -> Result<PathBuf> {
 fn audit(options: Audit) -> Result<()> {
     let Audit {
         stage,
+        omit,
         guide,
         record,
         second_look,
@@ -435,12 +443,22 @@ fn audit(options: Audit) -> Result<()> {
             });
             session.save(&output)?;
             println!("Specialist contribution saved.\n{}", checked.report);
+            let remaining = session.unstaged();
+            if remaining.is_empty() {
+                println!("Every specialist stage is saved. Finish once with --record '[]'.");
+            } else {
+                println!(
+                    "Specialist stages remaining: {}. Load the next with --guide <family>. Keep at least one source request for each.",
+                    remaining.join(", ")
+                );
+            }
             return Ok(());
         }
         let mut combined = session.stage_claims(&output)?;
         combined.extend(incoming);
         let value = serde_json::json!(combined);
         let result = review::challenged(&repo, &revision, &value, session.perspective.is_some())?;
+        session.omit(&omit)?;
         write_json(&output.join("judgments.json"), &value)?;
         write_json(&output.join("challenge.json"), &result.data)?;
         session.record = Some(repo::hash(&serde_json::to_vec(&value)?));
@@ -553,7 +571,7 @@ fn audit(options: Audit) -> Result<()> {
         && !unstaged.is_empty()
     {
         println!(
-            "Specialist stages pending: {}.\nNext, for each applicable family in turn, run this audit with --resume and --guide <family>, investigate its question, then save the judgments with --record '<JSON array>' --stage <family>. The built-in checks above do not replace a stage. Save '[]' as the stage when an investigated family has no supported finding. Finish once with --record '[]' and no --stage. The report lists every family without a saved stage as unreviewed. Skip staging in a preliminary second look.",
+            "Specialist stages pending: {}.\nNext, for each applicable family in turn, run this audit with --resume and --guide <family>, investigate its question, then save the judgments with --record '<JSON array>' --stage <family>. The built-in checks above do not replace a stage. Save '[]' as the stage when an investigated family has no supported finding. Load a guide before spending source requests on its question, and keep at least one request for each remaining family. Finish once with --record '[]' and no --stage. Closing requires --omit <family>=inapplicable or --omit <family>=budget for every family without a saved stage. Skip staging in a preliminary second look.",
             unstaged.join(", ")
         );
     }

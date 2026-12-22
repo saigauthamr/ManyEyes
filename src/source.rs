@@ -119,6 +119,50 @@ pub(crate) fn restricted(body: &str) -> bool {
             .any(|word| word.len() >= 48)
 }
 
+/// Apply the content filter, admitting bare secret references in workflow files.
+/// A reference such as `${{ secrets.NAME }}` names a secret without its value.
+pub(crate) fn withheld(path: &str, body: &str) -> bool {
+    if path.starts_with(".github/workflows/") {
+        restricted(&without_references(body))
+    } else {
+        restricted(body)
+    }
+}
+
+fn without_references(body: &str) -> String {
+    let mut kept = String::with_capacity(body.len());
+    let mut rest = body;
+    while let Some(start) = rest.find("${{") {
+        let (before, expression) = rest.split_at(start);
+        kept.push_str(before);
+        let end = expression
+            .find("}}")
+            .map_or(expression.len(), |end| end + 2);
+        let (expression, after) = expression.split_at(end);
+        if !bare_reference(expression) {
+            kept.push_str(expression);
+        }
+        rest = after;
+    }
+    kept.push_str(rest);
+    kept
+}
+
+fn bare_reference(expression: &str) -> bool {
+    expression
+        .strip_prefix("${{")
+        .and_then(|text| text.strip_suffix("}}"))
+        .and_then(|text| text.trim_matches(' ').strip_prefix("secrets."))
+        .is_some_and(|name| {
+            let lower = name.to_ascii_lowercase();
+            (1..48).contains(&name.len())
+                && !name.starts_with(|c: char| c.is_ascii_digit())
+                && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                && !lower.contains("ghp_")
+                && !lower.contains("akia")
+        })
+}
+
 impl Request {
     pub fn active(&self) -> bool {
         self.search.is_some() || self.excerpt.is_some()
@@ -169,7 +213,7 @@ impl Request {
                 reason = "Unreadable committed text. Supply a UTF-8 excerpt.";
                 continue;
             };
-            if restricted(&body) {
+            if withheld(path, &body) {
                 skipped += 1;
                 reason = "Potential sensitive or instructional content withheld. Supply a sanitized excerpt.";
                 continue;

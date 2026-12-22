@@ -85,6 +85,9 @@ struct Progress {
 pub struct Session {
     #[serde(default)]
     pub specialists: Vec<SpecialistStage>,
+    /// Families closed without a stage, with the reviewer's reason.
+    #[serde(default)]
+    pub omitted: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub perspective: Option<String>,
     #[serde(default)]
@@ -146,6 +149,7 @@ impl Session {
             .collect();
         Self {
             synthesis: None,
+            omitted: Default::default(),
             specialists: Vec::new(),
             perspective: None,
             record: None,
@@ -331,6 +335,37 @@ impl Session {
         .filter_map(Focus::family)
         .filter(|family| !self.specialists.iter().any(|stage| stage.family == *family))
         .collect()
+    }
+
+    /// Require a stated reason for every family without a stage before closing.
+    pub fn omit(&mut self, entries: &[String]) -> Result<()> {
+        let unstaged = self.unstaged();
+        let mut omitted = std::collections::BTreeMap::new();
+        for entry in entries {
+            let valid = entry.split_once('=').filter(|(family, reason)| {
+                unstaged.contains(family) && matches!(*reason, "inapplicable" | "budget")
+            });
+            let Some((family, reason)) = valid else {
+                bail!(
+                    "Use --omit <family>=inapplicable or --omit <family>=budget for a specialist without a saved stage."
+                );
+            };
+            if omitted.insert(family.into(), reason.into()).is_some() {
+                bail!("Give one reason for each omitted specialist.");
+            }
+        }
+        let missing: Vec<_> = unstaged
+            .into_iter()
+            .filter(|family| !omitted.contains_key(*family))
+            .collect();
+        if !missing.is_empty() {
+            bail!(
+                "Specialist stages remaining: {}. Nothing was closed. Load each with --guide <family> and save it with --stage <family>. To close without one, repeat this command with --omit <family>=inapplicable or --omit <family>=budget for each.",
+                missing.join(", ")
+            );
+        }
+        self.omitted = omitted;
+        Ok(())
     }
 
     pub fn stage_claims(&self, directory: &Path) -> Result<Vec<serde_json::Value>> {

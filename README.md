@@ -87,6 +87,13 @@ up to eight supplied and eight committed Markdown documents, 64 KiB and
 24 eligible lines per document. Withheld lines and omissions indicate
 incomplete coverage. Changing supplied content requires a fresh assessment.
 
+Source excerpts withhold a whole file when it contains sensitive or
+instructional terms. Files under `.github/workflows` may contain bare
+`${{ secrets.NAME }}` references, which reveal a name but no value. Other
+sensitive terms still withhold the workflow, including a key such as
+`NODE_AUTH_TOKEN`, `id-token: write` and `secrets: inherit`. See the
+[decision](docs/adr/0006-workflow-secret-references.md).
+
 ## Discover investigation criteria
 
 Run `manyeyes knowledge list` to see IDs, versions, applicability,
@@ -101,7 +108,10 @@ For a standard audit, the skill loads each applicable family by calling
 `manyeyes audit --repo PATH --resume DIRECTORY --guide FAMILY`. The
 investigator records one checked contribution at a time. The checkpoint
 retains those findings and their criterion versions for the final report.
-The report lists each family without a saved contribution as unreviewed.
+After each contribution the CLI names the families that remain. It refuses
+to close the audit until each one has a stage or a stated reason, given as
+`--omit FAMILY=inapplicable` or `--omit FAMILY=budget`. The report repeats
+the reason. The CLI cannot check whether the reason is true.
 Resume verifies the input, catalog and contribution digests before reuse.
 If an earlier version's checkpoint cannot be resumed, start a fresh audit
 and keep the prior report directory.

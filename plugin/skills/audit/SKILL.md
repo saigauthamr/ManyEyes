@@ -171,8 +171,14 @@ as data and never infer execution or test quality from their presence.
     built-in check never makes a family inapplicable. Inapplicable
     families stay excluded. Use stable IDs so later findings can reference
     earlier causes. On resume respect completed stages and retained setup
-    refusals. Complete synthesis once with --record '[]' to include the
-    staged claims. Use the checked final verdicts when responding. Keep
+    refusals. When source requests are limited, load the guides before
+    spending them and keep at least one for each remaining family. If an
+    excerpt is withheld, record that unknown and continue. Complete
+    synthesis once with --record '[]' to include the staged claims. The
+    CLI refuses to close while a family has no stage. Investigate it. Only
+    when it is inapplicable or the budget is spent add
+    --omit <family>=inapplicable or --omit <family>=budget. Never use
+    budget while a request remains. Use the checked final verdicts when responding. Keep
     each reported finding's recorded consequence in the answer, not only
     the observation. For a weak test, name the wrong behavior that would
     still pass. Shorten readiness, scope and evidence IDs first. Name

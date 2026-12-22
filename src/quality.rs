@@ -147,7 +147,7 @@ pub fn collect(repo: &Repo, revision: &str, output: &Path) -> Result<()> {
             }
             continue;
         }
-        if source::restricted(&body) {
+        if source::withheld(path, &body) {
             skipped += 1;
             continue;
         }

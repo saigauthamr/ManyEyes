@@ -325,9 +325,9 @@ pub fn challenged(
                 count += 1;
                 if count > 64
                     || !item["path"].as_str().is_some_and(crate::source::allowed)
-                    || !item["quote"]
-                        .as_str()
-                        .is_some_and(|s| !crate::source::restricted(s))
+                    || !item["quote"].as_str().is_some_and(|s| {
+                        !crate::source::withheld(item["path"].as_str().unwrap_or_default(), s)
+                    })
                 {
                     bail!("Ineligible citation. Use bounded source evidence only.")
                 }
