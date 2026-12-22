@@ -1567,6 +1567,55 @@ fn workflow_secret_references_are_readable_but_values_stay_withheld() {
 }
 
 #[test]
+fn focused_audits_explain_how_to_record_without_the_audit_skill() {
+    let f = Fixture::new(json!({}));
+    f.put("src/value.js", "export const value = 4;");
+    f.commit();
+    for focus in ["architecture", "maintainability", "testing", "delivery"] {
+        let mut args = vec!["audit", "--focus", focus];
+        if focus == "architecture" {
+            args.extend(["--setup", "decline"]);
+        }
+        let ready = f.run(&args);
+        let text = stdout(&ready);
+        assert!(text.contains("Findings are not saved yet."), "{focus}");
+        for field in [
+            "--record",
+            "status",
+            "severity",
+            "confidence",
+            "effort",
+            "action",
+            "consequence",
+            "challenge",
+            "evidence",
+            "quote",
+            "counterevidence",
+            "dissent",
+        ] {
+            assert!(text.contains(field), "{focus} {field}");
+        }
+        let dir = artifacts(&ready);
+        let saved = dir.to_str().unwrap();
+        let claim = json!([{"id":"value","title":"One value","status":"strength","severity":"low",
+            "confidence":"high","effort":"low","action":"Keep it.","consequence":"Consumers agree.",
+            "challenge":"No other definition was found.",
+            "evidence":[{"path":"src/value.js","line":1,"quote":"export const value = 4;"}]}]);
+        let done = f.run(&["audit", "--resume", saved, "--record", &claim.to_string()]);
+        assert!(done.status.success(), "{}", stderr(&done));
+        assert!(f.validate(&dir.join("audit.json")).status.success());
+        let again = f.run(&["audit", "--resume", saved]);
+        assert!(!stdout(&again).contains("Findings are not saved yet."));
+    }
+    let paused = f.run(&["audit", "--focus", "testing", "--max-activities", "0"]);
+    assert!(!stdout(&paused).contains("Findings are not saved yet."));
+    f.put("tsconfig.json", "{}");
+    f.commit();
+    let waiting = f.run(&["audit", "--focus", "architecture"]);
+    assert!(!stdout(&waiting).contains("Findings are not saved yet."));
+}
+
+#[test]
 fn closing_a_standard_audit_accounts_for_every_specialist() {
     let f = Fixture::new(json!({}));
     f.put("tsconfig.json", "{}");

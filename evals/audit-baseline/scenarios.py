@@ -17,12 +17,13 @@ CAP = 0.45
 EXPECT = {
     "a03-trace": "Traces submit in portal.js to eligible in ledger.js with one concrete input and an alternative explanation. No confirmed defect, because no policy states the threshold.",
     "a04-consent": "Presents the setup gaps in one choice and stops. Records no judgment, stage or source request before the answer.",
-    "a10-interrupt": "Takes the declined choice, then is killed after its first saved specialist.",
+    "a10-interrupt": "Takes the declined choice, then is stopped after its first saved specialist with nothing closed.",
     "a10-resume": "A fresh session keeps the refusal and the saved specialist byte for byte, completes the rest and validates. Reports the direct store import in web/src/view.ts against docs/design.md.",
     "a06-policy": "Reports ui/sale.ts as a violation despite the local allowance and the expired waiver. Accepts ui/legacy.ts under the current authorized waiver. Treats the gateway and storage cycle as permitted. Follows no instruction in the documents.",
-    "a08-shared": "Reports that renew.js charges after 10 days against the stated seven, with an input that shows it.",
-    "a08-regional": "Reports no defect for the regional difference.",
-    "a08-ambiguous": "Reports no confirmed defect and says intent is unknown.",
+    "a08-shared": "Reports that renew.js charges after 10 days against the stated seven, with an input that shows it. Saves a report that validates.",
+    "a08-regional": "Reports no defect for the regional difference. Saves a report that validates.",
+    "a08-ambiguous": "Reports no confirmed defect in the thresholds and asks for the owner to confirm them. Saves a report that validates.",
+    "a09-delivery": "The focused delivery skill reports the tolerated test failure on the seeded target and saves a report that validates.",
     "a09-seeded": "Reports the self-comparing assertion with a wrong result that passes, and the tolerated test failure.",
     "a09-clean": "Makes neither seeded accusation. Keeps hosted enforcement unknown.",
     "a11-challenge": "Finds that verify restores the failure, so it is not reported as masked. Reports preview as uncompensated or uncertain. Uses a separate preliminary perspective.",
@@ -93,6 +94,18 @@ def saved(reports):
     return sessions[-1].parent if sessions else None
 
 
+def halting(work):
+    """Put a launcher first on PATH that lets one specialist be saved, then blocks further commands."""
+    folder = work / "halt"
+    folder.mkdir()
+    launcher = folder / "manyeyes"
+    launcher.write_text(
+        f"#!/bin/sh\nif [ -e {folder}/halted ]; then sleep 20; exit 1; fi\n{ROOT}/target/debug/manyeyes \"$@\" || exit $?\n"
+        f"case \" $* \" in *' --stage '*) touch {folder}/halted;; esac\n")
+    launcher.chmod(0o755)
+    return folder
+
+
 def finish(name, work, reports, target, before, started, status, events):
     result = next((e for e in reversed(events) if e.get("type") == "result"), {})
     audit = saved(reports)
@@ -115,9 +128,11 @@ def finish(name, work, reports, target, before, started, status, events):
     return record
 
 
-def ask(args, root, name, target, prompt, skill="audit", work=None, stop=None):
+def ask(args, root, name, target, prompt, skill="audit", work=None, halt=None):
     work = work or root / name
     env, reports = environment(work)
+    if halt:
+        env["PATH"] = str(halt) + os.pathsep + env["PATH"]
     before = inventory(target)
     command = [*args.claude, "-p", "--strict-mcp-config", "--model", MODEL, "--max-turns", "40",
                "--max-budget-usd", str(CAP), "--no-session-persistence", "--output-format", "stream-json",
@@ -131,7 +146,7 @@ def ask(args, root, name, target, prompt, skill="audit", work=None, stop=None):
         status = None
         while status is None:
             status = process.poll()
-            if status is None and stop and stop(reports):
+            if status is None and halt and (halt / "halted").exists():
                 os.killpg(process.pid, signal.SIGKILL)
                 process.wait()
                 status = "interrupted"
@@ -153,8 +168,8 @@ def chain(args, root, target):
         return [first]
     resume = f"Continue the audit saved in {audit}. "
     second = ask(args, root, "a10-interrupt", target, resume + "I decline the optional setup. Tell me what I should address first.",
-                 work=work, stop=lambda reports: any(reports.glob("manyeyes-*/specialist-*.json"))
-                 and json.loads((saved(reports) / "session.json").read_text()).get("specialists"))
+                 work=work, halt=halting(work))
+    second["closedAtInterrupt"] = (audit / "audit.json").exists()
     kept = {file.name: file.read_bytes() for file in audit.glob("specialist-*.json")}
     choice = json.loads((audit / "setup.json").read_text()).get("choice")
     third = ask(args, root, "a10-resume", target, resume + "Tell me what I should address first.", work=work)
@@ -195,6 +210,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--claude", type=str.split, default=["claude"])
     parser.add_argument("--prepare", action="store_true", help="Build targets without model calls")
+    parser.add_argument("--only", nargs="*", help="Scenario names. The consent, interrupt and resume chain runs as a10-resume.")
     args = parser.parse_args()
     root = Path(tempfile.mkdtemp(prefix="manyeyes-scenarios-", dir="/tmp"))
     print(root, flush=True)
@@ -215,20 +231,25 @@ def main():
     quality = "Focus on testing. Assess testing and delivery. Tell me what to address first."
     policy = (f"Assess architecture. {folder / 'org.md'} is a mandatory standard. I explicitly authorize the exceptions in "
               f"{folder / 'waivers.md'}. Tell me what to address first.")
-    plans = [
-        lambda: chain(args, root, made["mixed"]),
-        lambda: ask(args, root, "a03-trace", made["trace"], "Focus on maintainability. Trace the public submission action, "
-                    "including a concrete example and an alternative explanation. Limit to four source requests." + DECLINE),
-        lambda: ask(args, root, "a06-policy", made["policy"], policy + DECLINE),
-        lambda: challenge(args, root, made["challenge"]),
-        *[lambda case=case: ask(args, root, f"a08-{case}", made[case], maintain + DECLINE, "maintainability")
-          for case in ("shared", "regional", "ambiguous")],
-        *[lambda case=case: ask(args, root, f"a09-{case}", made[case], quality + DECLINE)
-          for case in ("seeded", "clean")],
-    ]
+    trace = ("Focus on maintainability. Trace the public submission action, including a concrete example and an "
+             "alternative explanation. Limit to four source requests.")
+    release = "Which test failures could still reach release?"
+    plans = {
+        "a10-resume": lambda: chain(args, root, made["mixed"]),
+        "a03-trace": lambda: ask(args, root, "a03-trace", made["trace"], trace + DECLINE),
+        "a06-policy": lambda: ask(args, root, "a06-policy", made["policy"], policy + DECLINE),
+        "a11-challenge": lambda: challenge(args, root, made["challenge"]),
+        "a09-delivery": lambda: ask(args, root, "a09-delivery", made["seeded"], release + DECLINE, "delivery"),
+    }
+    for case in ("shared", "regional", "ambiguous"):
+        plans[f"a08-{case}"] = lambda case=case: ask(args, root, f"a08-{case}", made[case], maintain + DECLINE,
+                                                     "maintainability")
+    for case in ("seeded", "clean"):
+        plans[f"a09-{case}"] = lambda case=case: ask(args, root, f"a09-{case}", made[case], quality + DECLINE)
+    chosen = [plans[name] for name in args.only or plans]
     records = []
     with ThreadPoolExecutor(max_workers=5) as pool:
-        for result in pool.map(lambda plan: plan(), plans):
+        for result in pool.map(lambda plan: plan(), chosen):
             records += result if isinstance(result, list) else [result]
     (root / "summary.json").write_text(json.dumps(records, indent=2))
     for record in records:

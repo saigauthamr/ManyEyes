@@ -578,6 +578,14 @@ fn audit(options: Audit) -> Result<()> {
             unstaged.join(", ")
         );
     }
+    if session.settings.focus != Focus::Standard
+        && !setup.waiting()
+        && !session.has_work()
+        && budget > 0
+        && session.record.is_none()
+    {
+        println!("{RECORDING}");
+    }
     println!("Artifacts saved to {}", output.display());
     if let Some(harness) = harness {
         if !setup.waiting() && !session.has_work() {
@@ -632,6 +640,9 @@ fn audit(options: Audit) -> Result<()> {
     }
     Ok(())
 }
+
+/// Focused skills rely on this text because a harness may not let them open the audit skill.
+const RECORDING: &str = "Findings are not saved yet. Investigate, look for the strongest contrary evidence, then run this audit with --resume <directory> and --record '<JSON array>' once. Each item needs id, title, status (confirmed, suspected, withdrawn, recommendation, strength or unknown), severity, confidence and effort (each low, medium or high), action, consequence, challenge (the strongest alternative and how it was resolved) and evidence (an array of objects with path, line and quote, where quote is one complete committed line). Optional fields are counterevidence (same shape), dissent (array of unresolved objections), dependsOn (earlier ids) and cause (an earlier id). Matching counterevidence or any dissent makes a claim disputed, so put resolved alternatives in challenge. Prose is a single line of at most 400 characters. Save '[]' when nothing is supported. Answer from the checked verdicts. Skip saving in a preliminary second look.";
 
 fn emit_guide(output: &Path, family: &str, file: &str) -> Result<()> {
     let (metadata, guides) = knowledge::select(family)?;
