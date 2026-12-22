@@ -129,6 +129,11 @@ A maintainer can decide whether the release delivers useful engineering judgment
 
 ## Release decision
 
+First check the [specialist milestone](SPECIALISTS.md). Require evidence
+for direct and routed invocation, progressive loading, clean controls,
+and measured decision value. Keep the development fixtures separate
+from the independent holdout. An open K09 blocks R13.
+
 A fresh reviewer who did not implement the capability should reproduce the highest-risk journey from public entry points, review dissent and compare the observed results to these scenarios. This can be a fresh bounded session. For ambiguous engineering judgments obtain independent adjudication, disclose any shared authorship or lack of blinding, and leave inconclusive claims open. An additional paid model is optional.
 
 Use at least one public holdout selected after freezing the method, separate from tuning fixtures. Match plain, Engineering Skills and ManyEyes runs within each harness on objective, snapshot, model, evidence access and budget. Randomize order and repeat each arm at least twice for stability. Hide treatment labels during scoring. Publish raw counts and denominators for supported findings, false positives, misses, verified citations, applicable coverage, stability, time, tokens and observable cost. Compare gains with the cost of reaching a decision. Do not infer total real-world recall from known seeds.

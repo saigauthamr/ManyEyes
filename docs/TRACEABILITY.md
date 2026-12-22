@@ -34,6 +34,24 @@ Run `cargo test --locked --offline` after fetching the locked crates. Run `targe
 | [R12 · Deliver one prioritized engineering report through the audit entry point](https://github.com/saigauthamr/ManyEyes/issues/25) | 1, 2, 19, 20, 21, 22, 23 | Codex decision report verified | [57eca01 CLI tests](https://github.com/saigauthamr/ManyEyes/blob/57eca01f7ae12ef1d1f03de93d526024a62311b6/tests/cli.rs#L388) · `cargo test --locked --offline` 27 passed. [Public replay and verification](../evals/audit-baseline/recovery.md#decision-report-replay). | [A12](ACCEPTANCE-CRITERIA.md#a12) · CLI-only baseline still has 13 unmet probes. Independent cross-harness and held-out acceptance remains open. |
 | [R13 · Independently verify the complete audit on held-out repositories](https://github.com/saigauthamr/ManyEyes/issues/26) | 1, 2, 23, 24, 25 | Partial | evals/audit-baseline/release-results.md verifies a narrow workflow classification task. It cannot establish general engineering quality. | [A13](ACCEPTANCE-CRITERIA.md#a13) · open |
 
+## Specialist milestone
+
+The [specialist plan](SPECIALISTS.md) extends the original work before R13.
+These rows track the added capabilities against the same user stories.
+Use the evidence format below for each row.
+
+| Work and issue | Stories in #1 | Acceptance evidence |
+| --- | --- | --- |
+| [K01 · Evaluate reusable engineering knowledge and freeze the comparison baseline](https://github.com/saigauthamr/ManyEyes/issues/27) | 24, 25 | Open |
+| [K02 · Ship a versioned knowledge catalog and one usable investigation guide](https://github.com/saigauthamr/ManyEyes/issues/28) | 2, 3, 19, 22 | Open |
+| [K03 · Expose focused skills and load only relevant knowledge in both harnesses](https://github.com/saigauthamr/ManyEyes/issues/29) | 1, 2, 3, 7, 15, 23 | Open |
+| [K04 · Build the architecture specialist around actual design trade-offs](https://github.com/saigauthamr/ManyEyes/issues/30) | 2, 4, 16, 19 | Open |
+| [K05 · Build the maintainability specialist around behavior and cost of change](https://github.com/saigauthamr/ManyEyes/issues/31) | 2, 17, 19, 21 | Open |
+| [K06 · Build the testing specialist around behaviors that faulty code can escape](https://github.com/saigauthamr/ManyEyes/issues/32) | 2, 18, 19 | Open |
+| [K07 · Complete the delivery specialist with release-path and runtime reasoning](https://github.com/saigauthamr/ManyEyes/issues/33) | 2, 5, 6, 18, 19 | Open |
+| [K08 · Compose the four specialists into one budgeted assessment](https://github.com/saigauthamr/ManyEyes/issues/34) | 1, 2, 7, 9, 13, 15, 20, 21, 22, 23 | Open |
+| [K09 · Measure specialist value and cost before independent acceptance](https://github.com/saigauthamr/ManyEyes/issues/35) | 19, 21, 22, 23, 24, 25 | Open |
+
 ## Updating evidence
 
 Keep the baseline column historical. Replace “open” in the acceptance column with a link to a dated record containing revision, public invocation, fixture provenance, expected and actual outcomes, side effects, limitations and reviewer. Preserve failures. A completed implementation may leave acceptance open. Resolve open questions about product scope with the maintainer. Record the independent decision on #1 only after reviewing every row.
