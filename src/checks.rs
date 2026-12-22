@@ -142,7 +142,7 @@ pub fn maintainability(repo: &Repo, revision: &str) -> Result<Assessment> {
         }
     }
     if findings.is_empty() {
-        lines.push("**Unknown.** No policy relationships were supplied.".into());
+        lines.push("**Unknown.** No policy relationships were supplied. This check covers declared JSON values only. Duplicated decisions and the cost of change in source remain uninvestigated.".into());
     }
     lines.push(String::new());
     Ok(Assessment {

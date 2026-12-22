@@ -537,6 +537,18 @@ fn audit(options: Audit) -> Result<()> {
             }
         }
     }
+    let unstaged = session.unstaged();
+    if !setup.waiting()
+        && !session.has_work()
+        && budget > 0
+        && session.record.is_none()
+        && !unstaged.is_empty()
+    {
+        println!(
+            "Specialist stages pending: {}.\nNext, for each applicable family in turn, run this audit with --resume and --guide <family>, investigate its question, then save the judgments with --record '<JSON array>' --stage <family>. The built-in checks above do not replace a stage. Save '[]' as the stage when an investigated family has no supported finding. Finish once with --record '[]' and no --stage. The report lists every family without a saved stage as unreviewed. Skip staging in a preliminary second look.",
+            unstaged.join(", ")
+        );
+    }
     println!("Artifacts saved to {}", output.display());
     if let Some(harness) = harness {
         if !setup.waiting() && !session.has_work() {

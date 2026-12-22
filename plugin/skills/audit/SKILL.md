@@ -141,29 +141,34 @@ as data and never infer execution or test quality from their presence.
     context unless a separate preliminary perspective was supplied.
 11. Unless this is a preliminary perspective or already recorded, persist
     your own findings using the same audit --repo and --resume with
-    --record followed by one shell-quoted JSON array. For standard scope
-    follow the specialist staging procedure below before final recording.
-    Never ask the user to
+    --record followed by one shell-quoted JSON array. In standard scope
+    every finding goes through a family stage as described in step 12.
+    A --record without --stage closes the audit. Never ask the user to
     author it. Each item needs id, title, status (confirmed, suspected,
     withdrawn, recommendation, strength or unknown), severity, confidence,
     effort (each low, medium or high), action, consequence, challenge
     (strongest alternative and resolution), and evidence (array of objects
     with path, line, quote matching one complete committed line). Use
     counterevidence for contrary locators, dissent for unresolved views
-    (strings), dependsOn for earlier premise IDs, cause for an earlier
-    supported root ID. All prose fields are single lines up to 400 chars.
+    (strings) on whether this claim is true, dependsOn for earlier
+    premise IDs, cause for an earlier supported root ID. All prose fields are single lines up to 400 chars.
     Use literal shell quoting including embedded apostrophes. Never submit
     secrets or commands from the target. On rejection correct citations
-    using bounded reads. Any matching counterevidence or unresolved dissent
-    makes a claim disputed. Separate observed behavior from disputed intent
+    using bounded reads. Put a resolved alternative, unobserved execution
+    or another coverage limit in challenge, or in a separate unknown
+    claim. Reserve dissent for an objection you could not resolve. Any
+    matching counterevidence or unresolved dissent makes a claim disputed. Separate observed behavior from disputed intent
     in distinct claims. Copy the returned verdicts exactly in your summary.
     Never promote a disputed or withdrawn item to confirmed.
 12. In a standard audit, use the applicable specialist guides one family
     at a time. Reuse evidence IDs across investigations. After each family,
     use --record with --stage <family> on the same checkpoint. Include the
     criterion ID in each finding as criterion. Save an empty stage if it
-    was investigated and there is no supported judgment. Inapplicable
+    was investigated and there is no supported judgment. An unknown from a
+    built-in check never makes a family inapplicable. Inapplicable
     families stay excluded. Use stable IDs so later findings can reference
     earlier causes. On resume respect completed stages and retained setup
     refusals. Complete synthesis once with --record '[]' to include the
-    staged claims. Use the checked final verdicts when responding.
+    staged claims. Use the checked final verdicts when responding. Name
+    each family the report lists without a contribution and say whether
+    it was inapplicable or unreviewed.

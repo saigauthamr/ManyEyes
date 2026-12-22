@@ -160,6 +160,7 @@ impl Session {
                         include_str!("components.rs"),
                         include_str!("quality.rs"),
                         include_str!("policy.rs"),
+                        include_str!("report.rs"),
                         include_str!("../knowledge/catalog.json"),
                         include_str!("../plugin/skills/audit/SKILL.md")
                     )
@@ -313,6 +314,23 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    /// Specialist families of a standard audit without a recorded contribution.
+    pub fn unstaged(&self) -> Vec<&'static str> {
+        if self.settings.focus != Focus::Standard {
+            return Vec::new();
+        }
+        [
+            Focus::Architecture,
+            Focus::Maintainability,
+            Focus::Testing,
+            Focus::Delivery,
+        ]
+        .into_iter()
+        .filter_map(Focus::family)
+        .filter(|family| !self.specialists.iter().any(|stage| stage.family == *family))
+        .collect()
     }
 
     pub fn stage_claims(&self, directory: &Path) -> Result<Vec<serde_json::Value>> {

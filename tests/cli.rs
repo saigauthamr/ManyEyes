@@ -480,6 +480,11 @@ fn composes_checked_specialist_stages_and_resumes_without_recollection() {
         args.extend_from_slice(options);
         f.run(&args)
     };
+    assert!(
+        stdout(&initial).contains(
+            "Specialist stages pending: architecture, maintainability, testing, delivery."
+        )
+    );
     let stamp = dir
         .join("components.json")
         .metadata()
@@ -506,6 +511,7 @@ fn composes_checked_specialist_stages_and_resumes_without_recollection() {
     assert!(stdout(&audit(&["--guide", "architecture"])).contains("already completed"));
     let resumed = audit(&[]);
     assert!(stdout(&resumed).contains("Reused completed specialist architecture"));
+    assert!(stdout(&resumed).contains("Specialist stages pending: maintainability, delivery."));
     assert_eq!(
         dir.join("components.json")
             .metadata()
@@ -519,9 +525,39 @@ fn composes_checked_specialist_stages_and_resumes_without_recollection() {
     let data = read(&dir.join("audit.json"));
     assert_eq!(data["review"]["groups"][0]["symptoms"], json!(["symptom"]));
     assert_eq!(data["review"]["claims"][0]["criterionVersion"], 1);
+    assert_eq!(data["unstaged"], json!(["maintainability", "delivery"]));
+    let report = fs::read_to_string(dir.join("synthesis.md")).unwrap();
+    assert!(report.contains("Specialist delivery · no recorded contribution"));
+    assert!(!report.contains("Specialist testing · no recorded contribution"));
+    assert!(!stdout(&audit(&[])).contains("Specialist stages pending"));
     assert!(f.validate(&dir.join("audit.json")).status.success());
     fs::write(dir.join("specialist-architecture.json"), "[]").unwrap();
     assert!(stderr(&f.validate(&dir.join("audit.json"))).contains("Specialist judgments changed"));
+}
+
+#[test]
+fn audit_discloses_skipped_specialists_and_limits_the_handoff() {
+    let f = Fixture::new(json!({}));
+    f.put("tsconfig.json", "{}");
+    f.put("src/value.ts", "export const value = 4;");
+    f.commit();
+    let waiting = f.run(&["audit"]);
+    assert!(!stdout(&waiting).contains("Specialist stages pending"));
+    let focused = f.run(&["audit", "--focus", "maintainability"]);
+    assert!(!stdout(&focused).contains("Specialist stages pending"));
+    let ready = f.run(&["audit", "--setup", "decline"]);
+    assert!(stdout(&ready).contains("This check covers declared JSON values only."));
+    assert!(stdout(&ready).contains("The built-in checks above do not replace a stage."));
+    let dir = artifacts(&ready);
+    let saved = dir.to_str().unwrap();
+    let exhausted = f.run(&["audit", "--resume", saved, "--max-activities", "0"]);
+    assert!(!stdout(&exhausted).contains("Specialist stages pending"));
+    let done = f.run(&["audit", "--resume", saved, "--record", "[]"]);
+    assert!(done.status.success(), "{}", stderr(&done));
+    for family in ["architecture", "maintainability", "testing", "delivery"] {
+        assert!(stdout(&done).contains(&format!("Specialist {family} · no recorded contribution")));
+    }
+    assert!(f.validate(&dir.join("audit.json")).status.success());
 }
 
 #[test]

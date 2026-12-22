@@ -105,6 +105,13 @@ pub fn render(
             stage.family, stage.metadata["guideBytes"], stage.family
         )?;
     }
+    let unstaged = session.unstaged();
+    for family in &unstaged {
+        writeln!(
+            report,
+            "- Specialist {family} · no recorded contribution. Its criteria were not applied. Treat this competency as unreviewed unless it is inapplicable."
+        )?;
+    }
     report.push_str("\nSee [readiness](readiness.json), [guidance](guidance.json), [checked claims](challenge.json) and [judgments with quotations](judgments.json). Individual activity reports remain alongside this report.\n\n");
     report.push_str("## Checked findings\n\n");
     if let Some((_, details)) = checked.report.split_once("\n\nRevision ") {
@@ -119,7 +126,7 @@ pub fn render(
         report_name: "synthesis.md",
         data: json!({"schemaVersion":1,"criterion":CRITERION,"revision":revision,
             "focus":session.settings.focus,"state":state,"setup":setup,"confirmed":confirmed,
-            "strengths":strengths,"unresolved":unresolved,"review":checked.data,"specialists":session.specialists}),
+            "strengths":strengths,"unresolved":unresolved,"review":checked.data,"specialists":session.specialists,"unstaged":unstaged}),
         report,
     })
 }
