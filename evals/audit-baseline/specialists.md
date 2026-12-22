@@ -71,6 +71,25 @@ observed. Report unknown values explicitly. Compare against prior answers
 before attributing gains to a guide. Use independent scoring when available
 and leave inconclusive gains open.
 
+## Catalog replay
+
+At 0603e31, installed using `cargo install --locked --offline --path .
+--root <private-root> --debug --target-dir target`. The installed
+`manyeyes knowledge list` returned 1,071 bytes of compact metadata.
+`manyeyes knowledge show delivery.failure-propagation` selected 2,390
+guide bytes across the criterion and shared evidence reference.
+
+Ran `manyeyes audit --repo <target> --focus testing` on the challenge
+fixture at 264828b0416389f503e9c4da28b49f420e7823d1, then used the same
+audit with `--resume <directory> --excerpt .github/workflows/ci.yml --line 7`.
+Both jobs appear to tolerate the test step failure. Lines 8–12 identify
+verify's explicit outcome check followed by a failing command. Preview
+ends at line 18 without a corrective gate. A failing test can therefore
+leave preview green, while verify still predicts failure. Whether either
+job gates releases remains unknown. Target status stayed clean. No
+project code or model ran. The fixture and analysis path are exercised by
+`cargo test --locked --offline discovers_delivery_guide`.
+
 ## Sources
 
 [1] [google/eng-practices/review/reviewer/standard.md](https://github.com/google/eng-practices/blob/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/standard.md)

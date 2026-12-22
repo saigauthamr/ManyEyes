@@ -43,7 +43,7 @@ Use the evidence format below for each row.
 | Work and issue | Stories in #1 | Acceptance evidence |
 | --- | --- | --- |
 | [K01 · Evaluate reusable engineering knowledge and freeze the comparison baseline](https://github.com/saigauthamr/ManyEyes/issues/27) | 24, 25 | [Pinned source decisions, four walkthroughs and rubric](../evals/audit-baseline/specialists.md). At c4e4cbe, `cargo build --locked --offline` then `uv run --offline --no-project python evals/audit-baseline/corpus.py` returned 8 passing probes and 13 unmet, with all nine targets intact. Seeded and corrected cases distinguished at CLI probe level. No paid runs, no upstream copying, no release holdouts. |
-| [K02 · Ship a versioned knowledge catalog and one usable investigation guide](https://github.com/saigauthamr/ManyEyes/issues/28) | 2, 3, 19, 22 | Open |
+| [K02 · Ship a versioned knowledge catalog and one usable investigation guide](https://github.com/saigauthamr/ManyEyes/issues/28) | 2, 3, 19, 22 | 0603e31 · [Fresh install and failure investigation](../evals/audit-baseline/specialists.md#catalog-replay). Selected 2,390 bytes without unrelated guides. Identified uncompensated tolerance in preview and the later corrective step in verify. Hosted results unknown. Harness discovery deferred to K03. |
 | [K03 · Expose focused skills and load only relevant knowledge in both harnesses](https://github.com/saigauthamr/ManyEyes/issues/29) | 1, 2, 3, 7, 15, 23 | Open |
 | [K04 · Build the architecture specialist around actual design trade-offs](https://github.com/saigauthamr/ManyEyes/issues/30) | 2, 4, 16, 19 | Open |
 | [K05 · Build the maintainability specialist around behavior and cost of change](https://github.com/saigauthamr/ManyEyes/issues/31) | 2, 17, 19, 21 | Open |
