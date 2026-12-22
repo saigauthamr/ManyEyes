@@ -102,7 +102,9 @@ def environment(work):
 
 
 def saved(reports):
-    sessions = list(reports.glob("manyeyes-*/session.json"))
+    """Return the closed audit when an agent also left an unfinished one."""
+    sessions = sorted(reports.glob("manyeyes-*/session.json"),
+                      key=lambda path: ((path.parent / "audit.json").exists(), path.stat().st_mtime))
     return sessions[-1].parent if sessions else None
 
 
