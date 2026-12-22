@@ -156,6 +156,11 @@ def replay(binary, root, family, make, variant):
         audit = Path(result.split("Artifacts saved to ")[-1].strip())
         resume = ("audit", "--repo", str(target), "--resume", str(audit))
         if focus == "standard":
+            # Settle the other specialists first, which releases the source requests held back for them.
+            for other in ("architecture", "maintainability", "testing", "delivery"):
+                if other != family:
+                    cli_run(binary, session, *resume, "--guide", other)
+                    cli_run(binary, session, *resume, "--record", "[]", "--stage", other)
             cli_run(binary, session, *resume, "--guide", family)
         route = json.loads((audit / ("knowledge.json" if focus == family else
                                     f"knowledge-{family}.json")).read_text())
@@ -178,8 +183,7 @@ def replay(binary, root, family, make, variant):
                    "challenge": "Check the alternate route and whether a documented exception or independent contract applies.",
                    "evidence": citations}
                   for index, (status, title, consequence, action) in enumerate(findings)]
-        omit = [f"--omit={name}=inapplicable" for name in
-                ("architecture", "maintainability", "testing", "delivery")] if focus == "standard" else []
+        omit = [f"--omit={family}=inapplicable"] if focus == "standard" else []
         cli_run(binary, session, *resume, "--record", json.dumps(claims), *omit)
         cli_run(binary, session, "validate", "--repo", str(target), "--artifact", str(audit / "audit.json"))
         checked = json.loads((audit / "challenge.json").read_text())

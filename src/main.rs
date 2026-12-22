@@ -461,11 +461,7 @@ fn audit(options: Audit) -> Result<()> {
         combined.extend(incoming);
         let value = serde_json::json!(combined);
         let result = review::challenged(&repo, &revision, &value, session.perspective.is_some())?;
-        let requests = std::fs::read_dir(&output)?
-            .flatten()
-            .filter(|entry| entry.file_name().to_string_lossy().starts_with("source-"))
-            .count();
-        session.omit(&omit, requests)?;
+        session.omit(&omit, source_requests(&output)?)?;
         write_json(&output.join("judgments.json"), &value)?;
         write_json(&output.join("challenge.json"), &result.data)?;
         session.record = Some(repo::hash(&serde_json::to_vec(&value)?));
@@ -487,6 +483,7 @@ fn audit(options: Audit) -> Result<()> {
                 "Source evidence unknown. Resolve the pending preflight choice before investigation."
             );
         }
+        session.admit(source_requests(&output)?)?;
         return source.collect(&repo, &revision, settings.focus, &output);
     }
     let coverage = readiness.report(&setup, host && setup.graph_offered());
@@ -578,7 +575,7 @@ fn audit(options: Audit) -> Result<()> {
         && !unstaged.is_empty()
     {
         println!(
-            "Specialist stages pending: {}.\nNext, for each applicable family in turn, run this audit with --resume and --guide <family>, investigate its question, then save the judgments with --record '<JSON array>' --stage <family>. The built-in checks above do not replace a stage. Save '[]' as the stage when an investigated family has no supported finding. Load a guide before spending source requests on its question, and keep at least one request for each remaining family. A standard audit allows {} source requests in total, about three per family. {READING} Finish once with --record '[]' and no --stage. Closing requires --omit <family>=inapplicable or --omit <family>=budget for every family without a saved stage. Skip staging in a preliminary second look.",
+            "Specialist stages pending: {}.\nNext, for each applicable family in turn, run this audit with --resume and --guide <family>, investigate its question, then save the judgments with --record '<JSON array>' --stage <family>. The built-in checks above do not replace a stage. Save '[]' as the stage when an investigated family has no supported finding. Load a guide before spending source requests on its question, and keep at least one request for each remaining family. A standard audit allows {} source requests in total. Two stay reserved for each family you have not reached, so save a stage before moving on. {READING} Finish once with --record '[]' and no --stage. Closing requires --omit <family>=inapplicable or --omit <family>=budget for every family without a saved stage. Skip staging in a preliminary second look.",
             unstaged.join(", "),
             session::STANDARD_REQUESTS
         );
@@ -649,6 +646,13 @@ fn audit(options: Audit) -> Result<()> {
 /// Focused skills rely on this text because a harness may not let them open the audit skill.
 const READING: &str = "Read committed source with this audit, --resume <directory> and either --search '<literal>' or --excerpt <path> --line <first line>. An excerpt returns up to 16 lines.";
 const RECORDING: &str = "Findings are not saved yet. Investigate, look for the strongest contrary evidence, then run this audit with --resume <directory> and --record '<JSON array>' once. Each item needs id, title, status (confirmed, suspected, withdrawn, recommendation, strength or unknown), severity, confidence and effort (each low, medium or high), action, consequence, challenge (the strongest alternative and how it was resolved) and evidence (an array of objects with path, line and quote, where quote is one complete committed line). Optional fields are counterevidence (same shape), dissent (array of unresolved objections), dependsOn (earlier ids) and cause (an earlier id). Matching counterevidence or any dissent makes a claim disputed, so put resolved alternatives in challenge. Prose is a single line of at most 400 characters. Save '[]' when nothing is supported. Answer from the checked verdicts. Skip saving in a preliminary second look.";
+
+fn source_requests(output: &Path) -> Result<usize> {
+    Ok(std::fs::read_dir(output)?
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with("source-"))
+        .count())
+}
 
 fn emit_guide(output: &Path, family: &str, file: &str) -> Result<()> {
     let (metadata, guides) = knowledge::select(family)?;

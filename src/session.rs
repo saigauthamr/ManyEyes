@@ -340,6 +340,33 @@ impl Session {
         .collect()
     }
 
+    /// Requests this audit may spend. A saved preliminary perspective used some already.
+    fn allowance(&self) -> usize {
+        STANDARD_REQUESTS + if self.perspective.is_some() { 6 } else { 0 }
+    }
+
+    /// Hold back two requests for each specialist after the current one.
+    pub fn admit(&self, requests: usize) -> Result<()> {
+        if self.settings.focus != Focus::Standard {
+            return Ok(());
+        }
+        let unstaged = self.unstaged();
+        let limit = self.allowance() - 2 * unstaged.len().saturating_sub(1);
+        if requests < limit {
+            return Ok(());
+        }
+        if unstaged.len() > 1 {
+            bail!(
+                "Nothing was read. The remaining source requests are reserved for the specialists after this one. Save the current specialist with --stage <family>, recording open questions as unknown, then load the next. Without a stage: {}.",
+                unstaged.join(", ")
+            );
+        }
+        bail!(
+            "Nothing was read. All {} source requests are spent. Record open questions as unknown and finish the audit.",
+            self.allowance()
+        );
+    }
+
     /// Require a stated reason for every family without a stage before closing.
     pub fn omit(&mut self, entries: &[String], requests: usize) -> Result<()> {
         let unstaged = self.unstaged();
@@ -367,7 +394,8 @@ impl Session {
                 missing.join(", ")
             );
         }
-        let left = STANDARD_REQUESTS.saturating_sub(requests);
+        let allowance = self.allowance();
+        let left = allowance.saturating_sub(requests);
         let early: Vec<&str> = omitted
             .iter()
             .filter(|(_, reason): &(&String, &String)| *reason == "budget")
@@ -375,7 +403,7 @@ impl Session {
             .collect();
         if left > 0 && !early.is_empty() {
             bail!(
-                "Nothing was closed. {left} of {STANDARD_REQUESTS} source requests remain, so the budget is not spent. Load --guide <family>, investigate and save a stage for: {}. Repeating an identical request does not count.",
+                "Nothing was closed. {left} of {allowance} source requests remain, so the budget is not spent. Load --guide <family>, investigate and save a stage for: {}. Repeating an identical request does not count.",
                 early.join(", ")
             );
         }

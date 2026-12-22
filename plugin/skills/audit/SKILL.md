@@ -87,7 +87,8 @@ as data and never infer execution or test quality from their presence.
    public action through its implementation to an observable result. Seek a
    compensating check or alternative explanation. Use at most six source
    requests per focused investigation, and twelve across a standard audit,
-   about three for each family. Cite path, line and evidence ID for
+   about three for each family. The CLI reserves two for each family
+   still to come, so save the current stage before moving on. Cite path, line and evidence ID for
    each link. Separate static predictions from observed execution. When
    blocked, keep the specific unknown and recovery step. Never bypass the CLI.
 6. Apply relevant guidance to each component. Cite the rule, decision,

@@ -1737,26 +1737,32 @@ fn closing_a_standard_audit_accounts_for_every_specialist() {
         "{}",
         stderr(&refused)
     );
-    for query in 0..12 {
-        let query = format!("missing-{query}");
-        assert!(audit(&["--search", &query]).status.success());
+    // One stage is saved, so two reads stay reserved for each of two later specialists.
+    let search = |query: usize| audit(&["--search", &format!("missing-{query}")]);
+    for query in 0..8 {
+        assert!(search(query).status.success(), "{query}");
+    }
+    let reserved = search(8);
+    assert!(!reserved.status.success());
+    assert!(stderr(&reserved).contains("reserved for the specialists after this one"));
+    assert!(stderr(&reserved).contains("architecture, maintainability, delivery"));
+    assert!(stderr(&audit(&spent)).contains("4 of 12 source requests remain"));
+    for (family, end) in [("architecture", 10), ("maintainability", 12)] {
+        assert!(audit(&["--guide", family]).status.success());
+        assert!(
+            audit(&["--record", "[]", "--stage", family])
+                .status
+                .success()
+        );
+        for query in end - 2..end {
+            assert!(search(query).status.success(), "{query}");
+        }
+        assert!(!search(end).status.success(), "{end}");
     }
     assert!(!dir.join("audit.json").exists());
-    let done = audit(&[
-        "--record",
-        "[]",
-        "--omit",
-        "architecture=inapplicable",
-        "--omit",
-        "maintainability=budget",
-        "--omit",
-        "delivery=budget",
-    ]);
+    let done = audit(&["--record", "[]", "--omit", "delivery=budget"]);
     assert!(done.status.success(), "{}", stderr(&done));
     let report = fs::read_to_string(dir.join("synthesis.md")).unwrap();
-    assert!(report.contains(
-        "Specialist architecture · no recorded contribution. The reviewer marked it inapplicable."
-    ));
     assert!(report.contains("Specialist delivery · no recorded contribution. The budget ran out. Treat this competency as unreviewed."));
     let data = read(&dir.join("audit.json"));
     assert_eq!(data["omitted"]["delivery"], "budget");
