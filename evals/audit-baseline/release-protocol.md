@@ -121,13 +121,13 @@ harness judgment, which the CLI alone does not supply.
 | Scenario | Live evidence recorded | Still needed |
 | --- | --- | --- |
 | A01, A02 | Offline | Discovery shown through both harnesses |
-| A03 | Both harnesses | Independent adjudication |
+| A03 | Both harnesses | Independent adjudication of Codex answers. Claude answers have an [outside model check](scenarios.md#outside-check) |
 | A04 | Claude, declined | Codex, and an approved or partial choice |
 | A05 | Codex on Linux | Claude handoff |
-| A06 | Both harnesses | Independent adjudication |
-| A07, A08, A09 | Both harnesses, including clean controls | Independent adjudication |
+| A06 | Both harnesses | Independent adjudication of Codex answers. Claude answers have an [outside model check](scenarios.md#outside-check) |
+| A07, A08, A09 | Both harnesses, including clean controls | Independent adjudication of A07 and of Codex answers. Claude A08 and A09 answers have an [outside model check](scenarios.md#outside-check) |
 | A10 | Offline, Codex, live interruption in Claude | None known |
-| A11 | Both harnesses | Independent adjudication |
+| A11 | Both harnesses | Independent adjudication of Codex answers. Claude answers have an [outside model check](scenarios.md#outside-check) |
 | A12 | Both harnesses on the K09 targets | Holdout |
 | A13 | None | This evaluation |
 

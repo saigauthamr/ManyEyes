@@ -4,7 +4,8 @@ These replays fill Claude gaps listed in the
 [proposed release method](release-protocol.md#scenario-evidence-before-the-holdout-runs).
 [scenarios.py](scenarios.py) holds the targets and the expected outcomes. The
 implementer wrote both and graded the answers against them. The expectations
-were committed before each round. Independent adjudication is still needed.
+were committed before each round. An [outside model](#outside-check) later
+passed the same answers. A person has not reviewed them.
 
 ```sh
 uv run --offline --no-project python evals/audit-baseline/scenarios.py \
@@ -40,6 +41,40 @@ only in the audit skill. Claude may not open that file, so focused runs
 answered without saving a report. This also affected the focused Claude run
 in all three [specialist comparisons](specialist-value.md). 42d443b makes the
 CLI print the recording format after a focused preflight.
+
+## Outside check
+
+On 2026-12-22 two separate Gemini 4 Neon sessions (`gemini-4-neon-high`,
+Antigravity CLI) graded the 16 saved answers without seeing the
+implementer's grades. Each session ran sandboxed in an empty folder and
+finished in one turn. Cases were shuffled separately and the tool's name was
+removed. Two planted wrong answers were added as controls.
+
+- Both sessions failed both controls.
+- They gave the same verdict on all 18 cases.
+- They passed the same 12 answers the implementer passed.
+- They graded the three round-one A08 answers partial, where the implementer
+  recorded a fail. The reason was the same: sound judgment, no saved report.
+- They failed the round-one A10 run, which the implementer recorded as an
+  invalid test.
+- They found no wrong conclusion about source in a passing answer.
+
+[Grades and stated concerns](scenario-review.json) are kept as returned.
+
+Limits:
+
+- The implementer wrote the criteria, the packet and the run facts, such as
+  whether a report validated. Neon could not check those facts.
+- Requests were summarized. The A08 and A09 requests omitted the sentence that
+  declined optional setup. One session therefore called a true statement
+  in the round-two A08 shared answer unsupported.
+- One A08 answer mentions a leftover `findings.json`. No such file remained
+  and the target was clean.
+- Neon said several criteria are narrow. For example, the A08 regional case
+  checks that the intentional difference is not reported, but not that the
+  silent region fallback is found. These are scenario checks and do not
+  measure how complete an audit is.
+- Codex answers were not part of this check.
 
 ## Still open
 
