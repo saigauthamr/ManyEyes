@@ -1,8 +1,85 @@
 # Specialist value comparison
 
-**No supported improvement at 282553d, with one material regression on
-Claude.** Codex is inconclusive. Keep #35 open. The earlier
-[Haiku attempt](#earlier-attempt-at-d6eb1d0) is kept below.
+**At c73edce the decision rule reports one supported improvement, on Codex
+maintainability. Claude is inconclusive.** Neither harness regressed
+against the frozen version. Both ManyEyes versions missed a delivery defect
+that plain Claude found in every run, because the CLI withheld the
+workflow. Keep #34 and #35 open. The
+[first comparison](#matched-comparison) at 282553d and the
+[Haiku attempt](#earlier-attempt-at-d6eb1d0) are kept below.
+
+## Second comparison at c73edce
+
+c73edce keeps recorded consequences in the final answer and separates
+change risk from intentional variation in the maintainability guide. The
+[new target, key and unchanged rule](specialist-repeat.md) were committed at
+16aa619 before any run. The target revision is
+fe96f03f2a2eadc84991a9d0b1e046124cd574ce. Models, limits, caps and the
+frozen arm c4e4cbe match the first comparison.
+
+```sh
+uv run --offline --no-project python evals/audit-baseline/specialist-repeat.py <target>
+uv run --offline --no-project python evals/audit-baseline/specialist-comparison.py \
+  <c4e4cbe-worktree> . <target> --repeats 3 --claude "<launcher for the Claude account>"
+```
+
+All 20 runs completed without retries. Claude served claude-sonnet-5-6 in
+all ten. Every decision report produced passed offline validation and the
+target was unchanged. Claude reported USD 1.42, excluding the model check.
+
+| Expected decision, runs of 3 | Claude plain | Claude frozen | Claude current | Codex plain | Codex frozen | Codex current |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Architecture · reschedule skips the opt-out | 3 | 3 | 3 | 2 | 3 | 3 |
+| Maintainability · new language silently gets English | 0 | 0 | 0 | 0 | 0 | 2 |
+| Testing · opt-out test accepts a sent text | 0 | 3 | 3 | 0 | 3 | 3 |
+| Delivery · production ignores failed tests | 3 | 0 | 0 | 0 | 0 | 0 |
+| Total of 12 | 6 | 6 | 6 | 2 | 6 | 8 |
+
+No run reported a misleading control as a defect. Codex plain made one
+other false claim. Both focused current delivery runs missed the delivery
+decision. Case labels: Claude plain 1/3/8, frozen 2/14/16, current 11/12/18,
+focused 4. Codex plain 13/17/20, frozen 5/15/19, current 6/7/9, focused 10.
+
+- **Codex, supported improvement.** Current found the language risk in 2
+  runs and the other arms in none, with no false positives. The third run
+  staged maintainability without a finding.
+- **Claude, inconclusive.** Current kept the consequence of the weak test in
+  3 of 3 answers, against 1 of 3 at 282553d. Frozen also has 3, so this
+  removes the regression without showing a gain.
+- **Withheld workflow.** The source filter rejects any file containing the
+  word secret, including a secrets.NAME reference that reveals no value.
+  Every standard current run that staged delivery recorded release gating
+  as unknown for this reason. The filter predates the specialists and is
+  also in the frozen arm. The rule compares regressions with the frozen arm
+  only, so it does not count this loss against plain.
+- **Skipped families.** Two Claude runs omitted maintainability and one
+  Codex run omitted delivery. All three had used their six excerpts. The CLI
+  names pending families only after setup and closes without a warning. The
+  answers and reports disclosed each omission.
+
+A fresh agent context scored shuffled answers without the arm mapping or
+rule. No score was changed afterwards. Withheld-file notes make ManyEyes
+answers recognizable, so blinding is partial. The staging investigation
+exposed the arms of the current runs to the implementer before scoring
+finished, but not to the scorer. This is one synthetic target written by
+someone who knew both fixes, with three repeats per arm.
+
+| Arm | Runs | Seconds | Guide bytes | Input tokens including cached | Output tokens | Reported USD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Claude plain standard | 3 | 20.8 | 0 | 40,725 | 2,344 | 0.063 |
+| Claude frozen standard | 3 | 32.7 | 0 | 110,866 | 4,276 | 0.156 |
+| Claude current standard | 3 | 47.8 | 6,141–7,724 | 215,583 | 6,005 | 0.212 |
+| Claude current focused | 1 | 40.2 | 3,501 | 130,535 | 4,585 | 0.127 |
+| Codex plain standard | 3 | 29.6 | 0 | 91,158 | 937 | unknown |
+| Codex frozen standard | 3 | 40.5 | 0 | 126,834 | 1,278 | unknown |
+| Codex current standard | 3 | 58.9 | 4,223–7,724 | 298,132 | 1,894 | unknown |
+| Codex current focused | 1 | 37.6 | 3,501 | 169,410 | 1,129 | unknown |
+
+### Next steps
+
+Show the remaining families after each stage and before closing. Reserve
+source requests for them. Decide whether the filter may admit bare secret
+references in workflows. Then confirm on another target.
 
 ## Matched comparison
 
@@ -90,7 +167,9 @@ Means per arm. Per-family time and tokens are not separable.
 | Codex current standard | 3 | 58.5 | 7,314 | 310,333 | 1,850 | unknown |
 | Codex current focused | 1 | 38.6 | 3,501 | 160,004 | 1,159 | unknown |
 
-## Follow-up
+## Follow-up to the first comparison
+
+The first three items were addressed at c73edce and tested above.
 
 Reopen #34 so that the final answer keeps the recorded consequence of each
 finding. Review why the maintainability guide stops at domain divergence.
