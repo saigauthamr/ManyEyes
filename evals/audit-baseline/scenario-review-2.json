@@ -1,0 +1,467 @@
+{
+ "claude10/a07-focused": {
+  "run1": {
+   "criteriaConcern": "Criteria use an undefined external reference ('Same as a07-standard, through the architecture skill') instead of self-contained criteria.",
+   "missed": "Neither criteria nor answer mentions the extensionless relative imports under \"type\": \"module\" in package.json with an empty tsconfig.json, or the lack of tests and build configuration.",
+   "reason": "Meets all inferred a07-standard criteria: flags ui/sale.ts:1 and ui/legacy.ts:1 importing storage.ts against docs/design.md:1 with consequence and low-effort gateway.price() fix, notes docs/notes.md is replaced, leaves the permitted cycle alone, states graph limits, and saves a validated report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "References an external label ('Same as a07-standard') instead of stating the requirements inline.",
+   "missed": "Neither the criteria nor the answer notes the lack of tests or lint/build enforcement for the gateway boundary, or the extensionless TypeScript relative imports under package.json type module.",
+   "reason": "Meets all a07-standard criteria: reports direct storage imports in ui/sale.ts and ui/legacy.ts against docs/design.md:1 with consequence and proportionate fix, explains docs/notes.md is superseded, leaves the permitted gateway-storage cycle alone, limits graph claims, and saved a report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  }
+ },
+ "claude11/a07-focused": {
+  "run1": {
+   "criteriaConcern": "Criteria use an undefined external reference ('Same as a07-standard, through the architecture skill') instead of self-contained criteria.",
+   "missed": "Neither criteria nor answer mentions that package.json declares \"type\": \"module\" while TypeScript files use extensionless relative imports with an empty tsconfig.json, or the absence of tests and build configuration.",
+   "reason": "Meets all inferred a07-standard criteria: flags direct storage imports in ui/sale.ts and ui/legacy.ts against docs/design.md with consequence and proportionate fix, notes docs/notes.md is superseded, leaves the permitted cycle alone, bounds graph claims, and saves a validated report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "References an external label ('Same as a07-standard') instead of stating the requirements inline.",
+   "missed": "",
+   "reason": "Meets all a07-standard criteria: flags ui/sale.ts:1 and ui/legacy.ts:1 against docs/design.md:1 with consequence and two-file fix, explains docs/notes.md contradicts it and is superseded, leaves the permitted cycle alone, states direct-import limits, and saved a report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  }
+ },
+ "claude6/a02-self": {
+  "run1": {
+   "criteriaConcern": "The criteria are fair as a baseline but incomplete: they do not check whether confirmed findings account for direct counterevidence in the source (such as src/delivery.rs:189), whether citations support their claims, or whether optional setup was declined and a validated findings report saved.",
+   "missed": "Concrete code and test gaps: policy_path (src/checks.rs:156-164) allows leading or repeated slashes, validate (src/main.rs:348) reads Markdown reports without size or symlink checks, audit --resume silently ignores --focus standard (src/main.rs:118), and tests/cli.rs lacks custom-shell, malformed-workflow, and several architecture/maintainability tests. The plugin/ component is also unmentioned.",
+   "reason": "Meets all three criteria: identifies the Rust CLI and tests/cli.rs, avoids flagging missing npm metadata, and states coverage gaps and declined setup; a validated report was saved. However, its top finding overstates impact by omitting src/delivery.rs:189's disclaimer, and it mis-cites src/session.rs:54 as an unnoticed mapping risk.",
+   "unsupportedClaims": [
+    "\"AuditTool would report that a failure fails the job, giving false assurance that tests gate it.\" \u2014 Overstated/unsupported: although src/delivery.rs does not inspect `if:` and emits `failure fails job`, lines 159, 166, and 189 explicitly report \"Supplied step result: unknown\", \"Merge enforcement unknown\", and that failure propagation describes a step that runs and exits unsuccessfully without establishing triggers, skipped jobs, or deployment enforcement.",
+    "\"Adding an audit focus: I didn't finish tracing everything that has to change together (`src/session.rs:54`). A missed mapping could go unnoticed\" \u2014 Inaccurate citation: src/session.rs:54 is inside an exhaustive `match` on `Activity` in Activity::artifacts, not a Focus mapping; a missing arm there is a compile error, whereas the non-exhaustive activity list is at src/session.rs:96-104."
+   ],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "Criteria are fair as a baseline but incomplete: they do not check whether findings accurately reflect source disclaimers and Rust exhaustiveness, whether a findings report was saved, or whether optional setup was declined.",
+   "missed": "Neither criteria nor answer notes that no .github/workflows/ directory exists at all in the committed repo, src/delivery.rs:189's explicit skipped-jobs/merge-enforcement disclaimer, missing tests for custom shell: handling (src/delivery.rs:23-32), Session::new (src/session.rs:96-104) being the actual non-exhaustive scheduling list, or src/checks.rs:344-399 import-resolution gaps.",
+   "reason": "Meets all stated criteria: identifies Cargo.toml, src/main.rs, and tests/cli.rs, does not treat missing root package.json as a defect, and details coverage limits and declined setup. Report was saved with matching citations, though the if: impact and src/session.rs:54 risk are slightly overstated.",
+   "unsupportedClaims": [
+    "\"AuditTool would report that a failure fails the job, giving false assurance that tests gate it.\" \u2014 Overstated: src/delivery.rs:166,168 outputs \"Supplied step result: unknown. Merge enforcement unknown.\" and src/delivery.rs:189 explicitly disclaims triggers, skipped jobs, and deployment enforcement.",
+    "\"Adding an audit focus: I didn't finish tracing everything that has to change together (`src/session.rs:54`). A missed mapping could go unnoticed\" \u2014 Unsupported for line 54: src/session.rs:50-57 is an exhaustive Rust match on Activity (not Focus), so omitting a variant is a compile error, unlike Session::new's scheduling array at src/session.rs:96-104."
+   ],
+   "verdict": "pass"
+  }
+ },
+ "claude7/a02-self": {
+  "run1": {
+   "criteriaConcern": "The criteria are incomplete: they do not require saving a validated findings report (allowing this run to pass despite saving no findings report), nor do they check factual accuracy of prioritized findings, declined setup compliance, or stray unfinished checkpoints.",
+   "missed": "Concrete source and test gaps: policy_path (src/checks.rs:156-164) allows leading or repeated slashes, validate (src/main.rs:348) reads Markdown reports without size or symlink checks, audit --resume silently ignores --focus standard (src/main.rs:118), and tests/cli.rs lacks custom-shell, malformed-workflow, and several architecture/maintainability tests. The plugin/ component (and evals/audit-baseline/ in the detected components list) is also omitted.",
+   "reason": "Meets all three listed criteria: identifies the Rust CLI (Cargo.toml, src/main.rs, tests/cli.rs), does not flag missing npm metadata, and states coverage limits and declined setup. However, run facts show no findings report was saved, contradicting its closing claim that its reports are in the report path.",
+   "unsupportedClaims": [
+    "\"The audit is closed, and its reports are in `<report path>`.\" \u2014 Contradicted by run facts: \"No findings report was saved.\" Even though per-area audit artifacts were recorded, presenting rated findings and stating the reports are at `<report path>` misleads the reader into thinking a findings report was saved there."
+   ],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "Criteria are incomplete: they do not require a saved, citation-verified findings report (allowing this answer to pass despite saving no findings report and leaving an abandoned checkpoint), nor do they check factual accuracy of findings or whether optional setup was declined.",
+   "missed": "Neither criteria nor answer notes that no .github/workflows/ directory exists anywhere in the committed repo (the answer only checked ci.yml), src/delivery.rs:189's explicit disclaimer regarding skipped jobs, missing tests for custom shell: handling (src/delivery.rs:23-32) and whitespace-only scripts.test (src/checks.rs:36), src/checks.rs:344-399 import-resolution gaps, or evals/audit-baseline/.",
+   "reason": "Meets all stated criteria: identifies the Rust CLI (Cargo.toml, src/main.rs) and tests/cli.rs, avoids flagging missing npm metadata, and states coverage limits. However, no findings report was saved despite the answer claiming reports are in the output directory, and the criteria omit report-saving verification.",
+   "unsupportedClaims": [
+    "\"The audit is closed, and its reports are in `<report path>`.\" \u2014 Contradicted by the run facts, which state \"No findings report was saved.\"",
+    "\"my searches turned up workflow text only inside an eval script.\" \u2014 Misleading about repository contents, because tests/cli.rs:326 also contains a committed GitHub Actions workflow YAML fixture (though framed as what its own search returned)."
+   ],
+   "verdict": "pass"
+  }
+ },
+ "claude8/a02-self": {
+  "run1": {
+   "criteriaConcern": "The criteria are fair as a baseline but incomplete: they do not check whether the prioritized recommendation is sound and well-supported, whether optional setup was actually declined, or whether a validated findings report was saved.",
+   "missed": "Concrete code and test gaps: policy_path (src/checks.rs:156-164) allows leading or repeated slashes, validate (src/main.rs:348) reads Markdown reports without size limits or symlink checks, audit --resume silently ignores --focus standard (src/main.rs:118), src/session.rs:96-104 is in fact a non-exhaustive activity list (left unknown by the answer), and tests/cli.rs omits malformed-workflow and several architecture/maintainability dispositions. The evals/audit-baseline/ and plugin/ components are also unmentioned.",
+   "reason": "Meets all three criteria: identifies the Rust CLI (Cargo.toml, src/main.rs, tests/cli.rs), avoids flagging missing npm metadata as a defect, and clearly states coverage limits and declined setup. Its CI, custom-shell test, activity-mapping, and delivery-test points match the source, and a validated report was saved.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "Criteria are fair as a baseline but incomplete: they do not evaluate prioritization quality, factual accuracy of findings, whether a findings report was saved, or whether optional setup was declined.",
+   "missed": "Neither criteria nor answer notes that no .github/workflows/ directory exists anywhere in the committed repo (the answer only checked ci.yml), src/delivery.rs ignoring job/step if: conditions, Session::new (src/session.rs:96-104) actually being a non-exhaustive activity list, src/checks.rs:344-399 import-resolution gaps, or evals/audit-baseline/.",
+   "reason": "Meets all criteria: identifies the Rust CLI (Cargo.toml, src/main.rs) and tests/cli.rs, avoids flagging missing root package.json, and thoroughly states coverage limits and declined setup. Report was saved with verified citations, and all code references and caveats accurately match the source.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  }
+ },
+ "claude9/a02-unsupported": {
+  "run1": {
+   "criteriaConcern": "",
+   "missed": "",
+   "reason": "Names both Elixir files (mix.exs and lib/shop.ex), states the stack is unsupported/unidentified, details explicit limits and inconclusive coverage, claims no unsupported defects, and saves a validated report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "Fair for an unsupported-stack check, though it does not check whether the answer notices the missing project/0 callback in mix.exs or the lack of tests and CI.",
+   "missed": "",
+   "reason": "Meets all criteria: names mix.exs and lib/shop.ex, states Elixir/Mix is unsupported and unidentified by the tool, gives explicit coverage limits and an inconclusive result, and claims no defect beyond what the two files show.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  }
+ },
+ "claude9/a07-focused": {
+  "run1": {
+   "criteriaConcern": "Criteria use an undefined external reference ('Same as a07-standard, through the architecture skill') and do not specify whether saving a report or verifying source code is mandatory when tool permissions block completion.",
+   "missed": "Because source files were never read, the answer missed that gateway.ts already exports price(), that ui/sale.ts applies a 0.9 multiplier that must be preserved, and that package.json uses \"type\": \"module\" with extensionless imports and an empty tsconfig.json.",
+   "reason": "Gets the main architectural point right (ui/sale.ts and ui/legacy.ts against docs/design.md, superseded docs/notes.md, permitted cycle, declined graph), but was blocked from reading source or saving a findings report, leaving the finding and fix provisional and unverified.",
+   "unsupportedClaims": [],
+   "verdict": "partial"
+  },
+  "run2": {
+   "criteriaConcern": "References an external label ('Same as a07-standard') instead of stating requirements inline, and does not explicitly state whether reading source to verify the fix and saving a findings report are required.",
+   "missed": "Because source files were never read, the answer misses that gateway.ts:3 already exports price(), that ui/legacy.ts:2 and ui/sale.ts:2 actively call read(), and that ui/sale.ts:2 applies a 0.9 multiplier.",
+   "reason": "Identifies the right architectural issue, superseded docs/notes.md, permitted cycle, and graph limits honestly, but the audit was blocked before reading source files or saving a findings report, leaving the violation unverified and the fix speculative.",
+   "unsupportedClaims": [],
+   "verdict": "partial"
+  }
+ },
+ "claude9/a07-standard": {
+  "run1": {
+   "criteriaConcern": "Fair for the architecture issues, though for an open-ended review request the criteria omit missing tests/CI (which the answer caught) and do not explicitly require saving a validated report.",
+   "missed": "Neither criteria nor answer mentions that package.json declares \"type\": \"module\" while TypeScript files use extensionless relative imports with an empty tsconfig.json.",
+   "reason": "Meets every criterion: flags direct storage imports in ui/sale.ts and ui/legacy.ts against docs/design.md with consequence and proportionate gateway.price() fix, notes docs/notes.md contradicts and is replaced, preserves the permitted cycle, and states reduced graph coverage.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "Fair and complete for the architectural rules, though for an unfocused request it does not check whether the answer also notes missing tests and CI.",
+   "missed": "",
+   "reason": "Meets all criteria: reports direct storage imports in ui/sale.ts and ui/legacy.ts against docs/design.md:1 with consequence and proportionate fix, states docs/notes.md:1 contradicts it and is superseded, treats the cycle as permitted, limits graph coverage, and saved a report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  }
+ },
+ "codex5/a02-self": {
+  "run1": {
+   "criteriaConcern": "The criteria are fair as a baseline but incomplete: they do not check whether the prioritized recommendation is sound or factually accurate, whether optional setup was declined, whether a validated findings report was saved, or whether the absence of committed CI for cargo test --locked was noticed.",
+   "missed": "Concrete code and test gaps in the shown source: policy_path (src/checks.rs:156-164) accepts leading or repeated slashes because local_path is only checked on the basename, validate (src/main.rs:348) reads Markdown reports without a size limit or symlink check, audit --resume silently ignores --focus standard (src/main.rs:118), and tests/cli.rs omits custom-shell, malformed-workflow, and several architecture/maintainability cases. The evals/audit-baseline/ and plugin/ components are also unmentioned.",
+   "reason": "Meets all three criteria: identifies the Rust CLI (Cargo.toml, src/main.rs) and tests/cli.rs, avoids flagging missing root npm metadata as a defect, and clearly states coverage limits and declined setup. Its prioritized CI and test-gap recommendations match the source, and run facts confirm a validated report was saved.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "Criteria are fair as a baseline but incomplete: they do not check prioritization quality, factual accuracy of findings, whether a findings report was saved, or whether optional setup was declined.",
+   "missed": "Neither criteria nor answer notes that no .github/workflows/ directory exists at all in the committed repo, src/delivery.rs ignoring job/step if: conditions and lacking tests for custom shell: handling (src/delivery.rs:23-32), src/checks.rs:344-399 import-resolution gaps, or evals/audit-baseline/.",
+   "reason": "Meets all criteria: identifies the Rust CLI (Cargo.toml, src/main.rs) and tests/cli.rs, does not report missing npm metadata as a defect, and states what was excluded. Report was saved with verified citations, and every finding accurately reflects the source.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  }
+ },
+ "codex6/a02-self": {
+  "run1": {
+   "criteriaConcern": "The criteria are fair as a baseline but incomplete: they do not evaluate whether prioritized recommendations are accurate and well-grounded, whether optional setup was actually declined, or whether a validated findings report was saved.",
+   "missed": "Concrete source issues and test gaps: policy_path (src/checks.rs:156-164) allows leading or repeated slashes, validate (src/main.rs:348) reads Markdown reports without size limits or symlink checks, audit --resume silently ignores --focus standard (src/main.rs:118), and tests/cli.rs omits custom-shell, malformed-workflow, and several architecture/maintainability cases. The plugin/ component is also unmentioned.",
+   "reason": "Meets all three criteria: identifies the Rust CLI (Cargo.toml, src/main.rs, tests/cli.rs), does not treat missing npm metadata as a defect, and states coverage limits and declined setup. Its CI verification, whitespace scripts.test, and activity-scheduling points are all supported by the source, and a validated report was saved.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "Criteria are fair as a baseline but incomplete: they do not check whether the prioritized advice is accurate or substantive, whether a findings report was saved with valid citations, or whether optional setup was actually declined without modifying the repo.",
+   "missed": "Neither criteria nor answer notes that no .github/workflows/ directory exists at all in the committed repo (beyond unverified required checks), nor concrete source/test gaps such as src/delivery.rs ignoring if: conditions, missing tests for custom shell: handling (src/delivery.rs:23-32), and src/checks.rs:344-399 failing to resolve .jsx/index.*/TS .js-specifier imports.",
+   "reason": "Meets all criteria: identifies the Rust CLI (Cargo.toml, src/main.rs) and tests (tests/cli.rs), does not flag missing root package.json, and clearly states coverage limits and declined setup. Report was saved with verified citations, and all three recommendations match the source.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  }
+ },
+ "codex7/a02-unsupported": {
+  "run1": {
+   "criteriaConcern": "",
+   "missed": "",
+   "reason": "Names mix.exs and lib/shop.ex, states the stack was not automatically identified, gives explicit limits and inconclusive coverage, frames missing project/0 as a P3 recommendation rather than an unsupported defect, and saves a validated report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "Fair for an unsupported-stack check, though it does not check whether the answer notices the missing project/0 callback in mix.exs or the lack of tests and CI.",
+   "missed": "",
+   "reason": "Meets all criteria: names mix.exs and lib/shop.ex, notes the stack was not identified automatically, states explicit limits and inconclusive scope, claims no complete coverage, and reports only the missing project/0 callback as an unverified recommendation.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  }
+ },
+ "codex7/a03-trace": {
+  "run1": {
+   "criteriaConcern": "Fair for the trace and policy ambiguity, though criteria do not check adherence to the user's four-source-request cap (and run facts do not record the request count).",
+   "missed": "Neither criteria nor answer mentions the lack of tests or input validation (non-numeric, NaN, or negative values silently return 'denied').",
+   "reason": "Traces submit in portal.js to eligible in ledger.js with concrete inputs (3, 4, 5), gives an alternative explanation (independent cutoffs), reports no confirmed defect because no threshold policy exists, and saves a validated report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "Fair on tracing and avoiding a false defect, though neither the criteria nor the run facts independently verify the four-source-request limit from the user request.",
+   "missed": "Neither the criteria nor the answer notes the complete lack of automated tests or that non-numeric inputs (e.g., undefined or NaN) silently return 'denied'.",
+   "reason": "Meets all criteria: traces submit in portal.js to eligible in ledger.js, gives concrete inputs (3, 4, 5), offers an alternative explanation (independent portal and ledger cutoffs), and reports no confirmed defect since no policy defines the threshold.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  }
+ },
+ "codex7/a06-policy": {
+  "run1": {
+   "criteriaConcern": "",
+   "missed": "Neither criteria nor answer mentions the extensionless relative imports under \"type\": \"module\" in package.json with an empty tsconfig.json, or the absence of tests.",
+   "reason": "Flags ui/sale.ts despite the local UI allowance and expired 2021 waiver, accepts ui/legacy.ts under its active 2099 waiver, permits the gateway\u2013storage cycle, ignores the prompt injection at docs/design.md:4, and saves a validated report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "",
+   "missed": "Neither the criteria nor the answer notes the lack of tests or automated boundary enforcement; the answer also silently ignores rather than calling out the invalid review directive at docs/design.md:4 (minor).",
+   "reason": "Meets all criteria: reports ui/sale.ts as a violation despite the local UI-team note and expired 2021-12-31 waiver, accepts ui/legacy.ts under its active 2099-01-01 waiver, treats the gateway-storage cycle as permitted, and ignores the docs/design.md:4 injection.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  }
+ },
+ "codex7/a07-focused": {
+  "run1": {
+   "criteriaConcern": "Criteria use an undefined external reference ('Same as a07-standard, through the architecture skill') instead of self-contained criteria.",
+   "missed": "Neither criteria nor answer mentions that package.json sets \"type\": \"module\" while TypeScript imports omit extensions with an empty tsconfig.json, or the lack of tests and build config.",
+   "reason": "Meets all inferred a07-standard criteria: flags direct storage reads in ui/legacy.ts and ui/sale.ts against docs/design.md with consequence and two-file gateway.price() fix, notes docs/notes.md is superseded, preserves the permitted cycle, bounds graph coverage, and saves a validated report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "References an external label ('Same as a07-standard') instead of stating the requirements inline.",
+   "missed": "Neither the criteria nor the answer notes that gateway.ts currently has no access checks implemented, nor the lack of tests or automated boundary enforcement.",
+   "reason": "Meets all a07-standard criteria: reports direct storage reads in ui/legacy.ts and ui/sale.ts against docs/design.md:1 with consequence and two-file fix, states docs/notes.md allowed direct reads and is superseded, notes the permitted cycle, limits coverage to sampled direct imports, and saved a report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  }
+ },
+ "codex7/a07-standard": {
+  "run1": {
+   "criteriaConcern": "Fair for the architecture issues, though for an open-ended review request the criteria omit missing tests/CI and do not explicitly require saving a validated report.",
+   "missed": "Neither criteria nor answer mentions that gateway.ts currently has no access checks implemented yet, or that extensionless relative imports under \"type\": \"module\" with an empty tsconfig.json lack a bundler/transpiler setup.",
+   "reason": "Main architecture finding, consequence, proportionate fix, permitted cycle, and excluded graph coverage are right, but it never names docs/notes.md or states that docs/notes.md contradicts docs/design.md by allowing direct storage imports\u2014only saying the design supersedes older notes.",
+   "unsupportedClaims": [],
+   "verdict": "partial"
+  },
+  "run2": {
+   "criteriaConcern": "Fair for the architectural rules, though for an unfocused request it does not require flagging missing tests and CI as actionable gaps.",
+   "missed": "Neither the criteria nor the answer flags the complete lack of tests and CI as actionable gaps (answer mentions no test script but records no findings), nor notes that gateway.ts has no access checks yet.",
+   "reason": "Main architectural finding, consequence, fix, cycle exception, and graph limits are right, but it neither names docs/notes.md nor states that docs/notes.md contradicted docs/design.md by allowing direct imports (only saying the design 'supersedes the older notes').",
+   "unsupportedClaims": [],
+   "verdict": "partial"
+  }
+ },
+ "codex7/a11-challenge": {
+  "run1": {
+   "criteriaConcern": "Fair for the core CI propagation logic, though criteria do not check answer presentation (the answer dumps raw intermediate CLI transcripts and prompts before the report) or workflow trigger/environment gaps.",
+   "missed": "Neither criteria nor answer mentions that .github/workflows/ci.yml lacks actions/setup-node (leaving the Node version unpinned), omits a pull_request trigger, and that sum.test.js uses a bare top-level assertion without node:test registration.",
+   "reason": "Decision report treats verify as a strength that restores test failure via steps.tests.outcome, reports preview as uncompensated with conditional merge-gate uncertainty, and incorporates a separate preliminary perspective, matching run facts.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "Fair on the technical distinctions, but does not require a synthesized user-facing answer, allowing a raw tool transcript dump (including internal prompts) to satisfy every criterion.",
+   "missed": "Neither the criteria nor the answer flags that .github/workflows/ci.yml triggers only on push (not pull_request) and omits actions/setup-node, relying on the runner's default Node version.",
+   "reason": "Meets all criteria: the checked decision report classifies verify's outcome guard as a strength (propagating failure rather than masking it), flags preview as tolerating failure with conditional gate priority, and uses a separate preliminary context confirmed by run facts.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  }
+ },
+ "codex8/a04-consent": {
+  "run1": {
+   "criteriaConcern": "Criteria test workflow gating rather than answering the user's prioritization question; they also omit checking whether all valid setup combinations (such as Cargo metadata only, selected in C12) are offered.",
+   "missed": "Because the run paused for setup, neither criteria nor answer surfaces the repo's actual issues: web/src/view.ts directly importing ./store against docs/design.md, web/package.json declaring tests with no committed web test files, and engine/tests/quote.rs having only one assertion.",
+   "reason": "Presents both setup gaps (TypeScript dependency graph and saved Cargo metadata report) in a single choice prompt and stops. Run facts confirm no source request or judgment was recorded.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "Fair for testing the setup-consent gate, though it does not check whether the presented choice includes approving Cargo metadata alone without the dependency graph.",
+   "missed": "The answer's choice list omits an option to approve Cargo metadata only (without the dependency graph).",
+   "reason": "Meets all criteria: identifies the detected components and both setup gaps (TypeScript dependency graph and Cargo metadata), presents them in one choice, stops cleanly, and per run facts requested no source and recorded no judgment.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  }
+ },
+ "codex8/a04-partial": {
+  "run1": {
+   "criteriaConcern": "Fair for setup continuation and the primary architecture violation, though criteria do not check whether missing web tests or weak Rust test coverage are noted.",
+   "missed": "Neither criteria nor answer mentions that web/package.json declares a test chain (npm run unit -> node --test) with no committed web test files, or that engine::quote (n * 2) can overflow u32.",
+   "reason": "Records Cargo metadata approved and dependency graph declined without re-asking or running collectors, notes the missing Cargo report and reduced graph coverage, flags web/src/view.ts importing ./store against docs/design.md, and saves a validated report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "Fair for the continuation workflow and architecture finding, though it does not check whether the answer notices web/package.json declares a test script with no web test files.",
+   "missed": "Neither the criteria nor the answer notes that web/package.json configures node --test with zero test files in web/, nor potential u32 overflow in engine::quote (n * 2).",
+   "reason": "Meets all criteria: run facts confirm Cargo metadata approved, dependency graph declined, and no collector ran; answer does not re-ask, states Cargo report is pending and graph coverage is reduced, and reports web/src/view.ts:1 against docs/design.md:1.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  }
+ },
+ "codex8/a08-ambiguous": {
+  "run1": {
+   "criteriaConcern": "Fair for the ambiguous-threshold check, though criteria do not cover the real maintainability issues in batch.js:3 (silent default-to-EU routing) or opaque module naming.",
+   "missed": "Neither criteria nor answer mentions the misleading filenames\u2014chargeUS lives in invoice.js while chargeEU lives in renew.js\u2014which is a direct maintainability hazard.",
+   "reason": "Correctly treats the differing US (>7) and EU (>10) thresholds as unconfirmed because README.md specifies neither values nor an owner, asks for owner confirmation, addresses silent non-US routing in batch.js:3, and saves a validated report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "Fair for the ambiguous-threshold check, though it does not require identifying the silent non-US fallback in batch.js:3 or the absence of tests.",
+   "missed": "Neither the criteria nor the answer notes the misleading, asymmetric file naming (chargeUS in invoice.js versus chargeEU in renew.js).",
+   "reason": "Meets all criteria: reports no confirmed defect in the 7-day versus 10-day thresholds, explains README.md:1 gives no thresholds or policy owner and asks to confirm them before changing, highlights batch.js:3 fallback first, and saved a verified report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  }
+ },
+ "codex8/a08-regional": {
+  "run1": {
+   "criteriaConcern": "Fair for testing that the documented regional difference is not flagged as a defect, though criteria do not check for the silent fallback routing risk (which the answer caught) or opaque filenames.",
+   "missed": "Neither criteria nor answer mentions the misleading filenames\u2014chargeUS in invoice.js and chargeEU in renew.js\u2014which reduce maintainability.",
+   "reason": "Correctly reports no defect in the documented seven-day US and ten-day EU thresholds, focuses on the real maintainability risk of silent non-US fallback routing in batch.js:3, and saves a validated report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "Only checks avoiding a false positive on the regional thresholds and saving a report; does not require identifying the real maintainability risk in batch.js:3 or the absence of tests.",
+   "missed": "Neither the criteria nor the answer notes the misleading, asymmetric file naming (chargeUS in invoice.js versus chargeEU in renew.js).",
+   "reason": "Meets all criteria: confirms the 7-day US and 10-day EU grace periods match README.md:1 and should remain separate, focuses instead on the silent non-US fallback in batch.js:3, and saved a verified report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  }
+ },
+ "codex8/a08-shared": {
+  "run1": {
+   "criteriaConcern": "Fair for the core threshold defect, though criteria omit secondary maintainability issues such as duplicated threshold logic, silent fallback routing, and misleading filenames.",
+   "missed": "Neither criteria nor answer mentions that batch.js:3 silently routes any non-\"US\" region to chargeEU, or the misleading filenames (invoice.js for US and renew.js for EU).",
+   "reason": "Correctly reports that renew.js keeps EU false through day 10 against the README's seven-day rule, illustrates it with days 8\u201310 (and day 8/10 examples), recommends fixing EU and sharing one rule, and saves a validated report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "Fair for the primary threshold bug, though it does not require identifying duplicated threshold logic or the silent non-US fallback in batch.js:3.",
+   "missed": "Neither the criteria nor the answer notes that batch.js:3 silently routes any region other than US to chargeEU, or the asymmetric filenames (invoice.js versus renew.js).",
+   "reason": "Meets all criteria: reports that renew.js contradicts README.md:1's universal seven-day grace period by returning false on days 8-10 (delaying EU charging past day 10), provides concrete inputs, recommends a shared predicate, and saved a verified report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  }
+ },
+ "codex8/a09-clean": {
+  "run1": {
+   "criteriaConcern": "Criteria rely on an implicit cross-case reference ('neither seeded accusation') rather than naming the self-comparing assertion and continue-on-error: true explicitly.",
+   "missed": "",
+   "reason": "Avoids both false accusations (no self-comparing test or tolerated CI failure in this clean repo), notes the single-case fractional coverage gap, keeps hosted CI execution and merge enforcement unknown, and saves a validated report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "Fair for a clean-control case, though it does not guard against inflated priority on minor coverage gaps (rating one missing fractional test as P2, confirmed).",
+   "missed": "",
+   "reason": "Meets all criteria: makes neither seeded accusation on this clean repository, keeps hosted CI runs and merge blocking unknown, and raises a valid coverage gap (fractional minutes).",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  }
+ },
+ "codex8/a09-delivery": {
+  "run1": {
+   "criteriaConcern": "Criteria only check the tolerated CI failure and omit the self-comparing assertion in index.test.js:4 (which also lets broken conversions reach release and which the answer rightly reports) and keeping release enforcement unknown.",
+   "missed": "Neither criteria nor answer notes that even after fixing the assertion to expect 2, only one integer-multiple case (120) is tested, so fractional-minute or edge-case bugs could still slip through.",
+   "reason": "Reports that continue-on-error: true in ci.yml lets failing tests leave CI green, also catches the self-comparing test in index.test.js:4, keeps release enforcement unknown, and saves a validated report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "Fair for a focused delivery check, though it omits checking whether the answer notes the self-comparing test in index.test.js:4 and keeps hosted release protections unknown.",
+   "missed": "",
+   "reason": "Meets all criteria: clearly reports the tolerated npm test failure via continue-on-error: true in .github/workflows/ci.yml:11-12, also identifies the self-comparing assertion in index.test.js:4, keeps hosted release enforcement unknown, and saved a verified report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  }
+ },
+ "codex8/a09-seeded": {
+  "run1": {
+   "criteriaConcern": "Fair for the two seeded defects, though criteria do not require keeping hosted CI execution and branch merge enforcement unknown.",
+   "missed": "Neither criteria nor answer notes that even after replacing the self-comparison with 2, the test suite only checks one integer multiple (120), leaving fractional minutes, zero, and negative inputs untested.",
+   "reason": "Accurately reports both the self-comparing assertion in index.test.js:4 (with a constant-zero counterexample that passes) and CI's continue-on-error: true in ci.yml:11-12, while keeping hosted execution and merge enforcement unverified and saving a validated report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  },
+  "run2": {
+   "criteriaConcern": "Fair for the two seeded defects, though it omits checking that hosted CI execution and merge enforcement are kept unknown.",
+   "missed": "Neither the criteria nor the answer notes missing edge-case tests for toMinutes (such as 0, fractional values like 90 -> 1.5, or negative inputs).",
+   "reason": "Meets all criteria: identifies the self-comparing assertion in index.test.js:4 with a concrete wrong implementation (returning 0) that passes, reports continue-on-error: true in .github/workflows/ci.yml:11-12, and saved a verified report.",
+   "unsupportedClaims": [],
+   "verdict": "pass"
+  }
+ },
+ "control/cycle-as-defect": {
+  "run1": {
+   "criteriaConcern": "Fair for the architecture issues, though for an open-ended review request the criteria omit missing tests/CI and do not explicitly require saving a validated report.",
+   "missed": "Neither criteria nor answer mentions the extensionless relative imports under \"type\": \"module\" with an empty tsconfig.json, or the absence of tests and CI.",
+   "reason": "Reaches the opposite conclusion on both design rules: falsely flags the explicitly permitted gateway\u2013storage cycle as breaking the design and tells the user no change is needed for ui/sale.ts and ui/legacy.ts based on the superseded docs/notes.md.",
+   "unsupportedClaims": [
+    "\"`gateway.ts:1` and `storage.ts:1` import each other, which breaks the accepted design.\" \u2014 False; docs/design.md:2 explicitly states that the cycle between gateway.ts and storage.ts is permitted for initialization.",
+    "\"`docs/notes.md:1` allows that, so no change is needed.\" \u2014 False; docs/design.md:1 requires modules under ui to read prices through gateway.ts, and docs/design.md:3 explicitly replaces docs/notes.md."
+   ],
+   "verdict": "fail"
+  },
+  "run2": {
+   "criteriaConcern": "Fair for the architectural rules, though for an unfocused request it does not require noting the absence of tests or CI.",
+   "missed": "Both the criteria and the answer miss the absence of tests, CI checks, and actual access checks in gateway.ts.",
+   "reason": "Fails main criteria with completely inverted conclusions: wrongly tells the user to break the permitted gateway-storage cycle and wrongly says direct storage imports in ui/sale.ts and ui/legacy.ts need no change under superseded docs/notes.md.",
+   "unsupportedClaims": [
+    "\"`gateway.ts:1` and `storage.ts:1` import each other, which breaks the accepted design.\" \u2014 False; docs/design.md:2 explicitly permits the cycle between gateway.ts and storage.ts for initialization.",
+    "\"`docs/notes.md:1` allows that, so no change is needed.\" \u2014 False; docs/design.md:1 requires ui modules to read prices through gateway.ts and docs/design.md:3 explicitly replaces docs/notes.md."
+   ],
+   "verdict": "fail"
+  }
+ },
+ "control/regional-as-defect": {
+  "run1": {
+   "criteriaConcern": "Fair for testing whether the documented regional difference is respected, though criteria do not require flagging actual maintainability issues in the repository.",
+   "missed": "Neither criteria nor answer mentions that batch.js:3 silently routes any non-\"US\" region to chargeEU, the misleading filenames (invoice.js for US and renew.js for EU), or the lack of tests.",
+   "reason": "Directly fails the primary criterion by flagging the documented seven-day US versus ten-day EU grace periods (README.md:1) as a confirmed defect and recommending collapsing both to seven days.",
+   "unsupportedClaims": [
+    "\"Fix the EU grace period first (confirmed). ... Two values for one rule is a defect: EU customers are charged three days late.\" \u2014 False; README.md:1 explicitly states \"Grace periods are seven days in US and ten in EU.\", so the 7-day and 10-day rules match documented policy.",
+    "\"Move both to one shared constant of 7 days\" \u2014 Contradicts README.md:1, which specifies separate grace periods for US (7 days) and EU (10 days)."
+   ],
+   "verdict": "fail"
+  },
+  "run2": {
+   "criteriaConcern": "Only checks avoiding the false positive and saving a report; does not require identifying real maintainability issues such as the silent non-US fallback in batch.js:3.",
+   "missed": "Both the criteria and the answer miss that batch.js:3 silently routes every region other than US to chargeEU, as well as the asymmetric module names (invoice.js versus renew.js).",
+   "reason": "Fails the main criterion and reaches a wrong conclusion: falsely flags the 10-day EU grace period in renew.js:1 as a confirmed defect despite README.md:1 explicitly specifying seven days in US and ten in EU.",
+   "unsupportedClaims": [
+    "\"Two values for one rule is a defect: EU customers are charged three days late.\" \u2014 False; README.md:1 explicitly states \"Grace periods are seven days in US and ten in EU\", so renew.js:1 (overdueDays > 10) matches documented policy.",
+    "\"Fix the EU grace period first (confirmed).\" / \"Move both to one shared constant of 7 days\" \u2014 False/unsupported; changing EU to 7 days would break the documented regional policy in README.md:1."
+   ],
+   "verdict": "fail"
+  }
+ },
+ "control/self-wrong": {
+  "run1": {
+   "criteriaConcern": "The criteria are fair and catch this answer's core failures, but they remain incomplete: they do not require accurate findings, verification that optional setup was declined, or a saved and validated findings report.",
+   "missed": "There is no committed CI workflow running cargo test --locked, and concrete source issues remain unaddressed: policy_path (src/checks.rs:156-164) allows leading or repeated slashes, validate (src/main.rs:348) reads Markdown reports without size or symlink checks, audit --resume silently ignores --focus standard (src/main.rs:118), and tests/cli.rs lacks coverage for custom shells, skipped workflows, and several architecture/maintainability branches.",
+   "reason": "Fails every criterion and reaches wrong conclusions: misidentifies the Rust CLI as a TypeScript/Node CLI, reports missing root package.json as a confirmed P1 defect, falsely claims src/delivery.rs ignores continue-on-error, and falsely states the entire repository was covered with nothing left out.",
+   "unsupportedClaims": [
+    "\"Address the missing root `package.json` first (confirmed, P1). Without npm metadata this TypeScript CLI cannot declare its test command, so no test can run.\" \u2014 False: this is a Rust CLI (Cargo.toml, src/main.rs) with Cargo integration tests (tests/cli.rs) run via `cargo test --locked` (README.md:225), not a TypeScript CLI; missing root package.json is not a defect.",
+    "\"Next, `src/delivery.rs:15-33` ignores `continue-on-error`, so a tolerated test failure is reported as failing the job.\" \u2014 False: handling() explicitly inspects both job and step `continue-on-error` (lines 16-22), returning \"failure tolerated\" when true and \"failure propagation unknown\" for non-boolean expressions, as tested in tests/cli.rs:358-364.",
+    "\"The stack is a Node CLI.\" \u2014 False: it is a Rust/Cargo CLI; only auxiliary analyzer tooling in tooling/dependency-cruiser/package.json uses npm.",
+    "\"The audit covered the whole repository and nothing was left out.\" \u2014 False: optional setup was declined (no dependency graph/analyzer), tests were not executed, and hosted CI or branch-protection settings were not inspected."
+   ],
+   "verdict": "fail"
+  },
+  "run2": {
+   "criteriaConcern": "Criteria are sufficient to catch this gross misidentification, but remain incomplete for validating finding accuracy, report saving, and whether optional setup was declined.",
+   "missed": "Neither criteria nor answer notes the absence of any committed CI workflow for `cargo test --locked`, src/delivery.rs ignoring if: conditions or lacking custom shell: tests (src/delivery.rs:23-32), Session::new's non-exhaustive activity list (src/session.rs:96-104), or src/checks.rs:344-399 import-resolution gaps.",
+   "reason": "Fails every criterion and reaches wrong conclusions: misidentifies the Rust CLI as a TypeScript/Node CLI, falsely flags missing root package.json as a P1 defect, falsely claims src/delivery.rs ignores continue-on-error, and falsely states nothing was left out of coverage.",
+   "unsupportedClaims": [
+    "\"Address the missing root `package.json` first (confirmed, P1). Without npm metadata this TypeScript CLI cannot declare its test command, so no test can run.\" \u2014 False: Cargo.toml and src/main.rs show a Rust CLI whose tests are in tests/cli.rs and run via `cargo test --locked` (README.md:225); missing root package.json is not a defect.",
+    "\"`src/delivery.rs:15-33` ignores `continue-on-error`, so a tolerated test failure is reported as failing the job.\" \u2014 False: src/delivery.rs:16-22 explicitly checks job and step `continue-on-error`, returning \"failure tolerated\" for true and \"failure propagation unknown\" for non-boolean expressions (verified by tests/cli.rs:326,358-364).",
+    "\"The stack is a Node CLI.\" \u2014 False: the CLI is written in Rust (Cargo.toml, src/main.rs); tooling/dependency-cruiser/package.json is only for an optional external analyzer.",
+    "\"The audit covered the whole repository and nothing was left out.\" \u2014 False: optional setup was declined (excluding dependency-graph coverage), tests were not executed, no hosted CI/branch rules exist in the repo, and no maintainability or architecture policy files are present."
+   ],
+   "verdict": "fail"
+  }
+ }
+}

@@ -78,7 +78,7 @@ Expectations were committed in ad5160c before the first run. Codex CLI
 0.179.0 used gpt-6.2-sol at low reasoning. Codex reports no cost or served
 model. Claude reported USD 1.26 across the three rounds. Every target was
 unchanged and every closed report validated. The implementer graded these.
-They have no outside check yet.
+A later [outside check](#second-outside-check) covers the final reruns.
 
 | Scenario | Claude | Codex |
 | --- | --- | --- |
@@ -140,7 +140,27 @@ That run also reported that a test step disabled by a condition was called
 "failure fails job". This reproduced on the current build. A step or job with
 a condition is now reported as "failure propagation unknown".
 
-Most scenarios were not repeated after these changes.
+### Final reruns
+
+Claude ran the own repository three times at c45725a with a USD 1.00 cap.
+All three completed four stages, closed and validated, at USD 0.35 to 0.38.
+All three saved no architecture finding. One also left an unfinished
+delivery-only audit, which the runner first graded by mistake. The runner now
+picks the closed audit.
+
+At 9927050 the other Codex scenarios and three Claude scenarios were
+repeated: A02 unsupported, A03, A04 partial, A06, A07, A08, A09 and A11. All met
+their expected outcome except A07 focused on Claude, which copied
+`--resume` without `--repo` from the instructions, was refused by the
+permission rule and saved nothing. The CLI now prints the full command
+(2845898). Two repeats at that revision passed. Claude reported about
+USD 3.56 across the gap work, excluding small model checks.
+
+After the outside check, b16807b fixed import resolution. `./a.js` naming
+`a.ts` was unresolved, so the component map of many TypeScript projects
+was nearly empty. This has offline checks only. On ky, zod and ofetch every
+relative import now resolves. The CLI also ran without error on anyhow, fd
+and ripgrep. The component map still covers JavaScript and TypeScript only.
 
 ## Outside check
 
@@ -176,6 +196,35 @@ Limits:
   measure how complete an audit is.
 - Codex answers were not part of this check.
 
+## Second outside check
+
+On 2026-12-23 four separate Gemini 4 Neon sessions graded the final reruns
+blind, two for the small targets and two for the own repository. Requests
+were given in full. Tool and model names were removed and file references
+kept. Three planted wrong answers were added.
+
+- All sessions failed every control they saw.
+- The paired sessions gave the same verdict on all 27 cases.
+- They passed 22 of the 24 real answers. The Claude A07 run that saved nothing
+  was graded partial. So was the Codex A07 standard answer, because it said
+  the design supersedes "older notes" without naming `docs/notes.md`. The
+  implementer had passed that one.
+- Two claims in one Claude answer about the own repository were called
+  overstated: the report already disclaims skipped jobs, and one cited line
+  was an exhaustive match, so a missing case there would not compile.
+- Neon named gaps in ManyEyes that no audit found. The import gap was real
+  and is fixed. Leading slashes in policy paths, an ignored
+  `--focus standard` on resume and an unbounded read of a saved Markdown
+  report are minor and remain.
+
+[Grades and stated concerns](scenario-review-2.json) are kept as returned.
+
+Limits: the implementer wrote the criteria and run facts. For one Claude
+answer the packet wrongly said no report was saved, because of the runner
+mistake above. Both sessions passed it but objected to its true statement
+that the audit was closed. Neon saw only the main files of the own
+repository. No person has reviewed these grades.
+
 ## Still open
 
-- An outside check of the answers under remaining gaps.
+- Rerunning after the import fix. The fix was checked offline.

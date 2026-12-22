@@ -1,12 +1,12 @@
-# Proposed method for the independent release evaluation
+# Method for the independent release evaluation
 
-**Status: proposed, not frozen.** This prepares
-[#26](https://github.com/saigauthamr/ManyEyes/issues/26) under the
-[release decision](../../docs/ACCEPTANCE-CRITERIA.md#release-decision). The
-implementer wrote it. The maintainer or an independent reviewer may change
-it before freezing. Freeze it by committing this file with the approver,
-date and product revision. Select holdouts only after that commit. Do not
-change the product, skills or this method between freezing and the result.
+**Status: frozen on 2026-12-23.** Approved by the maintainer, saigauthamr,
+who also checks the key and makes the release decision. Product revision
+under test: `b16807b`. The freeze commit is the one that adds this line. This is
+the method for [#26](https://github.com/saigauthamr/ManyEyes/issues/26)
+under the [release decision](../../docs/ACCEPTANCE-CRITERIA.md#release-decision).
+The implementer wrote it. Do not change the product, skills or this method
+until the result is published.
 
 ## Roles
 
@@ -17,14 +17,14 @@ change the product, skills or this method between freezing and the result.
 | Scorer | A second fresh context | See the arm mapping or decision rule |
 | Release reviewer | A person or fresh context that did none of the above | Be the implementer |
 
-The maintainer suggested Gemini 4 Neon as the outside reviewer. It is
-neither of the model families under test. The proposal is to use it through
+The maintainer chose Gemini 4 Neon as the outside reviewer. It is
+neither of the model families under test. Use it through
 Antigravity CLI as `gemini-4-neon-high` for the key writer, the scorer and
 the second scorer, each in a new session. Start every session in an empty
 folder outside this checkout, with only the files that role needs. The key
 writer gets the holdout and the key instructions. It must not be told what
 ManyEyes looks for. The scorers get the key, the holdout and unlabelled
-answers. Record the CLI version, model and prompts. A person should check
+answers. Record the CLI version, model and prompts. The maintainer checks
 the key against the source before its hash is committed, and a person makes
 the release decision.
 
@@ -41,8 +41,11 @@ Two public repositories, matching the first release's stack coverage. One is
 npm/TypeScript and one is Cargo/Rust. Each must have a permissive license,
 30 to 300 tracked source files, tests, a CI workflow and a commit in the
 last twelve months. Exclude anything named in this repository or owned by
-the maintainer. The selector lists at least ten candidates per stack from a
-recorded search, picks one with a recorded random seed and pins the commit.
+the maintainer. Also exclude the projects used to try the CLI before the
+freeze: ky, zod, ofetch, anyhow, ripgrep and fd. A recorded script lists at least
+ten candidates per stack from a GitHub search and orders them by the SHA-256
+of the freeze commit and the repository name, so nobody chooses. The operator may run it. The first
+candidate that meets the criteria is pinned.
 If a candidate fails the criteria, record why and draw the next one.
 
 Before any run the key writer records, from source:
@@ -120,14 +123,14 @@ harness judgment, which the CLI alone does not supply.
 
 | Scenario | Live evidence recorded | Still needed |
 | --- | --- | --- |
-| A01, A02 | Offline | Discovery shown through both harnesses |
-| A03 | Both harnesses | Independent adjudication of Codex answers. Claude answers have an [outside model check](scenarios.md#outside-check) |
-| A04 | Claude, declined | Codex, and an approved or partial choice |
+| A01, A02 | [Both harnesses](scenarios.md#final-reruns), with an outside model check | None known |
+| A03 | Both harnesses | None known. Both harnesses have an [outside model check](scenarios.md#second-outside-check) |
+| A04 | Claude declined, Codex partial | None known |
 | A05 | Codex and [Claude](scenarios.md#a05-graph-approval) on Linux | None known |
-| A06 | Both harnesses | Independent adjudication of Codex answers. Claude answers have an [outside model check](scenarios.md#outside-check) |
-| A07, A08, A09 | Both harnesses, including clean controls | Independent adjudication of A07 and of Codex answers. Claude A08 and A09 answers have an [outside model check](scenarios.md#outside-check) |
+| A06 | Both harnesses | None known. Both harnesses have an [outside model check](scenarios.md#second-outside-check) |
+| A07, A08, A09 | Both harnesses, including clean controls | None known. Both harnesses have an [outside model check](scenarios.md#second-outside-check) |
 | A10 | Offline, Codex, live interruption in Claude | None known |
-| A11 | Both harnesses | Independent adjudication of Codex answers. Claude answers have an [outside model check](scenarios.md#outside-check) |
+| A11 | Both harnesses | None known. Both harnesses have an [outside model check](scenarios.md#second-outside-check) |
 | A12 | Both harnesses on the K09 targets | Holdout |
 | A13 | None | This evaluation |
 
