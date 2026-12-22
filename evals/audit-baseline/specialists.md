@@ -184,6 +184,29 @@ route loaded the same 1,080 bytes from shared and testing guides and
 validated source locators for the recorded verdict. The test suite
 also rejects target scripts as an execution authority.
 
+## Release path walkthrough
+
+At 90451b0, run the specialist replay with `delivery`. On 80c960d6,
+.github/workflows/release.yml:8 selects app, line 11 invokes npm test
+and app/package.json traces it to the check wrapper. Line 12 tolerates
+failure, but lines 13–14 inspect the outcome and exit unsuccessfully.
+Line 16 makes release depend on verify. On 007465ef the guard is absent.
+That branch can advance to release on a failing test command under the
+declared workflow. Restore the guard or remove tolerance, then inspect
+one trusted failing run. Hosted execution, merge and deploy authority
+remain unknown. The root-only CLI delivery summary cannot resolve the
+nested command. The conclusion uses the actual workflow and manifest.
+
+On 12cd1e40, app/package-lock.json names renderer 2.0.0 as the Node 22
+constraint. app/package.json declares Node 20 for the app. README.md
+explains the potential legitimate split between build and consumers.
+With no workflow or hosted result, verify the build and published
+artifact runtimes before proposing a version change. The CLI suite
+rejects stale hosted observations and preserves missing merge settings.
+
+Six saved reports validated offline with consistent criterion versions
+and source locators. Targets stayed intact and no hosted access occurred.
+
 ## Sources
 
 [1] [google/eng-practices/review/reviewer/standard.md](https://github.com/google/eng-practices/blob/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/standard.md)
