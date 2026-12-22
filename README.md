@@ -125,6 +125,20 @@ decision](docs/adr/0003-hosted-graph-collection.md).
 
 ## Read and verify the result
 
+Ask for a standard audit from the installed skill, or start with
+`manyeyes audit --repo PATH --host --harness codex`. After investigation,
+the skill records challenged findings and ManyEyes writes a prioritized
+`synthesis.md` and matching `audit.json` in the audit directory. The report
+links evidence, preserves withdrawn and disputed claims, and calls out
+unknowns. Empty or inconclusive results establish no confirmed coverage.
+Paused or failed activities leave a checkpoint for resume.
+
+Run `manyeyes validate --repo PATH --artifact DIRECTORY/audit.json` to
+check the report offline. Keep the audit directory and its referenced
+external inputs. Validation checks the revision, recorded inputs, cited
+lines, derived verdicts and rendered report. Engineering interpretations
+remain reviewer judgments.
+
 The CLI reads the committed root manifest from Git without invoking project
 commands. Uncommitted changes are outside this assessment. The target must
 be a locally readable Git worktree with a committed revision.

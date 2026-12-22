@@ -58,7 +58,7 @@ fn prose(value: &str) -> bool {
     !value.trim().is_empty() && value.len() <= 400 && !value.chars().any(char::is_control)
 }
 
-fn plain(value: &str) -> String {
+pub(crate) fn plain(value: &str) -> String {
     value
         .chars()
         .map(|ch| match ch {

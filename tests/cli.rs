@@ -385,6 +385,86 @@ fn preserves_unknown_and_refuses_repository_output() {
 }
 
 #[test]
+fn standard_decision_report_validates_and_rejects_changed_conclusions() {
+    let fixture = Fixture::new(json!({}));
+    fixture.put("tsconfig.json", "{}");
+    fixture.put("src/value.ts", "export const rate = 4;");
+    fixture.commit();
+    let paused = fixture.run(&["audit", "--max-activities", "0"]);
+    let dir = artifacts(&paused);
+    let checkpoint = dir.to_str().unwrap();
+    let record = |claims: &Value| {
+        fixture.run(&[
+            "audit",
+            "--resume",
+            checkpoint,
+            "--record",
+            &claims.to_string(),
+        ])
+    };
+    assert!(!record(&json!([])).status.success());
+    assert!(!dir.join("audit.json").exists());
+    assert!(
+        fixture
+            .run(&["audit", "--resume", checkpoint, "--setup", "decline"])
+            .status
+            .success()
+    );
+    let row = json!({"id":"rate","title":"Rate has one definition","status":"strength","severity":"low","confidence":"high","effort":"low","action":"Preserve the definition.","consequence":"The sampled module exposes one value.","challenge":"Unexamined consumers may use another value.","evidence":[{"path":"src/value.ts","line":1,"quote":"export const rate = 4;"}]});
+    assert!(record(&json!([row])).status.success());
+    let artifact = dir.join("audit.json");
+    let data = read(&artifact);
+    assert_eq!(data["state"], "reduced");
+    assert_eq!(data["strengths"], 1);
+    let mark = fs::read_to_string(dir.join("synthesis.md")).unwrap();
+    assert!(mark.contains("Rate has one definition"));
+    assert!(fixture.validate(&artifact).status.success());
+    let resumed = fixture.run(&["audit", "--resume", checkpoint]);
+    assert!(stdout(&resumed).contains("Reused verified decision report"));
+    let mut changed = data.clone();
+    changed["review"]["claims"][0]["status"] = json!("confirmed");
+    fs::write(&artifact, changed.to_string()).unwrap();
+    assert!(!fixture.validate(&artifact).status.success());
+    fs::write(&artifact, data.to_string()).unwrap();
+    fs::write(dir.join("synthesis.md"), "Fabricated summary").unwrap();
+    assert!(!fixture.validate(&artifact).status.success());
+    fs::write(dir.join("synthesis.md"), mark).unwrap();
+    fixture.put("src/value.ts", "export const rate = 5;");
+    fixture.commit();
+    assert!(!fixture.validate(&artifact).status.success());
+}
+
+#[test]
+fn empty_and_unknown_reports_have_no_confirmed_coverage() {
+    let fixture = Fixture::new(json!({}));
+    for claims in [
+        json!([]),
+        json!([{"id":"coverage","title":"Coverage unknown","status":"unknown","severity":"low","confidence":"low","effort":"low","action":"Inspect evidence.","consequence":"Impact is unknown.","challenge":"No applicable evidence."}]),
+    ] {
+        let dir = artifacts(&fixture.run(&["audit"]));
+        let recorded = fixture.run(&[
+            "audit",
+            "--resume",
+            dir.to_str().unwrap(),
+            "--record",
+            &claims.to_string(),
+        ]);
+        assert!(recorded.status.success(), "{}", stderr(&recorded));
+        let data = read(&dir.join("audit.json"));
+        assert_eq!(
+            data["state"],
+            if claims == json!([]) {
+                "empty"
+            } else {
+                "inconclusive"
+            }
+        );
+        assert_eq!(data["confirmed"], 0);
+        assert_eq!(data["strengths"], 0);
+    }
+}
+
+#[test]
 fn records_challenges_rejects_fabrications_and_invalidates_consequences() {
     let f = Fixture::new(json!({}));
     f.put(

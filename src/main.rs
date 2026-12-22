@@ -10,6 +10,7 @@ mod process;
 mod quality;
 mod readiness;
 mod repo;
+mod report;
 mod review;
 mod session;
 mod source;
@@ -361,8 +362,12 @@ fn audit(options: Audit) -> Result<()> {
         write_json(&output.join("judgments.json"), &value)?;
         write_json(&output.join("challenge.json"), &result.data)?;
         session.record = Some(repo::hash(&serde_json::to_vec(&value)?));
+        let report = report::render(&repo, &revision, &session, &setup, &output)?;
+        write_json(&output.join("audit.json"), &report.data)?;
+        replace(&output.join("synthesis.md"), &report.report)?;
+        session.synthesis = Some(repo::hash(report.report.as_bytes()));
         session.save(&output)?;
-        println!("{}", result.report);
+        println!("{}", report.report);
         return Ok(());
     }
     if source.active() {
@@ -430,8 +435,8 @@ fn audit(options: Audit) -> Result<()> {
         })?;
         session.investigate(&repo, &output, &mut remaining)?;
         if session.record.is_some() {
-            let checked = review::replay(&repo, &revision, &output, session.perspective.is_some())?;
-            println!("Recorded judgments already available.\n{}", checked.report);
+            let checked = verify_report(&repo, &revision, &output, &session)?;
+            println!("Reused verified decision report.\n{}", checked.report);
         }
         session.describe();
         if !completed && session.completed(Activity::Declaration) {
@@ -446,10 +451,7 @@ fn audit(options: Audit) -> Result<()> {
     if let Some(harness) = harness {
         if !setup.waiting() && !session.has_work() {
             if session.synthesis.is_some() {
-                println!(
-                    "Reused verified synthesis.\n{}",
-                    fs::read_to_string(output.join("synthesis.md"))?
-                );
+                return Ok(());
             } else if remaining == 0 {
                 println!("Paused at the activity budget before harness reasoning.");
             } else {
@@ -492,13 +494,8 @@ fn audit(options: Audit) -> Result<()> {
                         "No checked findings were recorded. Resume with the audit skill to finish synthesis."
                     );
                 }
-                let text =
-                    review::replay(&repo, &revision, &output, session.perspective.is_some())?
-                        .report;
-                replace(&output.join("synthesis.md"), &text)?;
-                session.synthesis = Some(repo::hash(text.as_bytes()));
-                session.save(&output)?;
-                println!("{text}");
+                let checked = verify_report(&repo, &revision, &output, &session)?;
+                println!("{}", checked.report);
             }
         }
     }
@@ -556,6 +553,20 @@ fn validate(
         "Expected an assessment artifact outside the target worktree.",
     )?;
     let given = read_json(&artifact, 16 * LIMIT)?;
+    if given["criterion"] == report::CRITERION {
+        if graph.is_some() || delivery_evidence.is_some() || claims.is_some() {
+            bail!("The decision report uses evidence from its saved audit directory.");
+        }
+        let directory = artifact.parent().context("Missing report directory")?;
+        let revision = repo.head()?;
+        let session = Session::resume(&repo, &revision, directory)?;
+        let expected = verify_report(&repo, &revision, directory, &session)?;
+        if given != expected.data {
+            bail!("Decision report differs from checked judgments.");
+        }
+        println!("Decision report and committed citations verified offline.");
+        return Ok(());
+    }
     let revision = given["revision"]
         .as_str()
         .filter(|value| is_revision(value))
@@ -620,6 +631,47 @@ fn validate(
     }
     println!("{label} evidence and Markdown report verified.");
     Ok(())
+}
+
+fn verify_report(
+    repo: &Repo,
+    revision: &str,
+    directory: &Path,
+    session: &Session,
+) -> Result<checks::Assessment> {
+    session.verify_artifacts(directory)?;
+    if session.record.is_none() || session.synthesis.is_none() || session.has_work() {
+        bail!("This checkpoint has no finished decision report.");
+    }
+    let settings = &session.settings;
+    policy::verify(repo, &settings.guidance)?;
+    for input in settings
+        .graph
+        .iter()
+        .chain(settings.cargo.iter())
+        .chain(settings.delivery.iter())
+    {
+        load_input(repo, input, 4 * LIMIT)?;
+    }
+    let inventory = inventory::Inventory::discover(repo, revision)?;
+    let readiness = Readiness::new(
+        repo,
+        revision,
+        settings.focus,
+        "missing",
+        settings.graph.is_some(),
+        settings.cargo.is_some(),
+        inventory,
+    )?;
+    let setup = readiness.setup(settings.setup, settings.select.as_deref())?;
+    let expected = report::render(repo, revision, session, &setup, directory)?;
+    if fs::read_to_string(directory.join(expected.report_name))? != expected.report
+        || directory.join("audit.json").is_symlink()
+        || read_json(&directory.join("audit.json"), 16 * LIMIT)? != expected.data
+    {
+        bail!("Decision report differs from checked judgments.");
+    }
+    Ok(expected)
 }
 
 fn main() -> Result<()> {

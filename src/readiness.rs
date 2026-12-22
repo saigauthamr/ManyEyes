@@ -68,6 +68,9 @@ pub struct Setup<'a> {
 }
 
 impl Setup<'_> {
+    pub fn limited(&self) -> bool {
+        !self.offered.is_empty()
+    }
     pub fn graph_offered(&self) -> bool {
         self.offered.contains(&"dependency-graph")
     }
