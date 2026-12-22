@@ -207,6 +207,29 @@ rejects stale hosted observations and preserves missing merge settings.
 Six saved reports validated offline with consistent criterion versions
 and source locators. Targets stayed intact and no hosted access occurred.
 
+## Composition replay
+
+At 2808b4a, run the specialist replay with `composition`. On mixed target
+2df8a177c37107648997c328bfa503d96c4ca8c2 the initial audit offered graph
+setup. Decline was retained in the same checkpoint. The replay loaded an
+architecture guide, saved its contribution, then resumed in a fresh CLI
+process. It reused the component evidence without rewriting it and
+preserved the completed stage. Subsequent stages used the same checkpoint.
+The validated decision report grouped the over-cap feed output with its
+bypass, kept the bad assertion separate and withdrew the claim that verify
+stays green. The later outcome guard remains visible alongside uncertainty
+about hosted controls. An edited specialist contribution fails validation.
+
+One 150-second Codex 0.179.0 run used `$audit`, declined all optional
+setup and was limited to six source excerpts. From the same target and
+one standard request, it staged all four families and recorded a checked
+report. It prioritized the feed bypass, grouped the shared change risk,
+kept the ineffective test distinct, and treated missing checkout as
+suspected while recognizing the corrective gate. The offline validator
+accepted all locators and verdicts. The target stayed clean. Usage was
+261,553 input tokens including 232,837 cached and 1,869 output. Model
+monetary cost unavailable. No additional reviewer was requested.
+
 ## Sources
 
 [1] [google/eng-practices/review/reviewer/standard.md](https://github.com/google/eng-practices/blob/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/standard.md)
