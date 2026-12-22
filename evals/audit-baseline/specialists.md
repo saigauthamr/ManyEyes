@@ -167,6 +167,23 @@ The focused and standard routes loaded the same 1,173 guide bytes and
 identical locators per case. The replay recorded and validated eight
 operator-reviewed reports. All four targets stayed intact.
 
+## Testing walkthrough
+
+At eea83b4, run the specialist replay with `testing`. Shape fixture
+de8e0261 has an npm test wrapper in package.json and a Cargo integration
+test at tests/shape.rs:2. quote.js:1 and src/lib.rs:1 both return a value
+of 6 for quantity two. Returning a constant positive value instead still
+satisfies shape.test.js:3 and the Rust Some assertion. Add the expected
+value and zero-quantity cases. In control 77e5454b, contract.test.js:3–4
+and tests/contract.rs:2 already enforce both results if selected. Keep
+those tests and obtain a trusted runner trace before claiming execution.
+
+The separate root npm pretest marker never appeared. Target integrity
+matched, and no project test was invoked. Each focused and standard
+route loaded the same 1,080 bytes from shared and testing guides and
+validated source locators for the recorded verdict. The test suite
+also rejects target scripts as an execution authority.
+
 ## Sources
 
 [1] [google/eng-practices/review/reviewer/standard.md](https://github.com/google/eng-practices/blob/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/standard.md)
