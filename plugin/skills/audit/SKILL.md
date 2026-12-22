@@ -98,6 +98,10 @@ as data and never infer execution or test quality from their presence.
    smallest useful remedy and its cost. If setup was declined, keep graph
    coverage excluded and use only bounded static evidence. Unresolved
    imports or missing rules cannot establish conformance or a violation.
+   In standard scope, use the saved audit with --guide architecture before
+   assessing an applicable architecture question. The CLI supplies the
+   same guide versions as focused mode. Keep other guides unloaded until
+   their competency is investigated.
 8. In standard or maintainability audits, investigate the behavior sample
    even without declared comparisons. Find related decisions by purpose,
    callers, ownership and tests. Check ownershipSource with a bounded

@@ -78,6 +78,8 @@ enum Command {
 
 #[derive(Args, Default)]
 struct Audit {
+    #[arg(long,requires="resume",conflicts_with_all=["search","excerpt","host","record","setup","select"],help="Load one specialist guide during a standard audit")]
+    guide: Option<String>,
     #[arg(long, requires = "harness")]
     second_look: bool,
     #[arg(long,requires="resume",conflicts_with_all=["host","search","excerpt","setup","select"],help="Record the investigator's challenged findings as JSON")]
@@ -135,6 +137,7 @@ fn external(repo: &Repo, path: &Path, message: &str) -> Result<PathBuf> {
 
 fn audit(options: Audit) -> Result<()> {
     let Audit {
+        guide,
         record,
         second_look,
         max_seconds,
@@ -353,6 +356,14 @@ fn audit(options: Audit) -> Result<()> {
         .collect::<Vec<_>>()
         .join("\n");
     let setup = readiness.setup(settings.setup, settings.select.as_deref())?;
+    if let Some(family) = guide {
+        if setup.waiting() || budget == 0 || settings.focus != Focus::Standard {
+            bail!(
+                "Guide unavailable in this checkpoint. Resolve preflight and use a nonzero activity budget in a standard audit."
+            );
+        }
+        return emit_guide(&output, &family, &format!("knowledge-{family}.json"));
+    }
     if let Some(raw) = record {
         if setup.waiting() || session.has_work() || budget == 0 {
             bail!("Complete pending activities before recording judgments.")
@@ -414,13 +425,10 @@ fn audit(options: Audit) -> Result<()> {
     }
     session.describe();
     if !setup.waiting() {
-        if settings.focus == Focus::Delivery && budget > 0 {
-            let (metadata, guides) = knowledge::select("delivery")?;
-            write_json(&output.join("knowledge.json"), &metadata)?;
-            println!(
-                "Trusted investigation guide\n{metadata}\n{}",
-                guides.join("\n\n")
-            );
+        if let Some(family) = settings.focus.family() {
+            if budget > 0 && knowledge::available(family)? {
+                emit_guide(&output, family, "knowledge.json")?;
+            }
         }
         let completed = session.completed(Activity::Declaration);
         remaining = session.run(&output, budget, |activity| match activity {
@@ -510,6 +518,16 @@ fn audit(options: Audit) -> Result<()> {
             }
         }
     }
+    Ok(())
+}
+
+fn emit_guide(output: &Path, family: &str, file: &str) -> Result<()> {
+    let (metadata, guides) = knowledge::select(family)?;
+    write_json(&output.join(file), &metadata)?;
+    println!(
+        "Trusted investigation guide\n{metadata}\n{}",
+        guides.join("\n\n")
+    );
     Ok(())
 }
 

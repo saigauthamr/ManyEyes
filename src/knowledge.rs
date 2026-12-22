@@ -185,6 +185,15 @@ pub fn select(family: &str) -> Result<(Value, Vec<String>)> {
     select_from(&catalog, family)
 }
 
+pub fn available(family: &str) -> Result<bool> {
+    let catalog: Catalog = serde_json::from_str(CATALOG)?;
+    catalog.validate()?;
+    Ok(catalog
+        .entries
+        .iter()
+        .any(|entry| entry.family == family && entry.state == "runnable"))
+}
+
 fn select_from(catalog: &Catalog, family: &str) -> Result<(Value, Vec<String>)> {
     let index = catalog.validate()?;
     let mut entries = Vec::new();

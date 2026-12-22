@@ -20,6 +20,15 @@ pub enum Focus {
 }
 
 impl Focus {
+    pub fn family(self) -> Option<&'static str> {
+        match self {
+            Self::Architecture => Some("architecture"),
+            Self::Maintainability => Some("maintainability"),
+            Self::Testing => Some("testing"),
+            Self::Delivery => Some("delivery"),
+            Self::Standard => None,
+        }
+    }
     pub fn testing(self) -> bool {
         matches!(self, Self::Standard | Self::Testing | Self::Delivery)
     }
