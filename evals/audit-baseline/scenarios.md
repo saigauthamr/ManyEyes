@@ -72,6 +72,36 @@ declined it automatically because the graph prompt excludes other gaps. The
 answer also calls the graph supplied, although ManyEyes collected it. Neither
 changes a finding.
 
+## Remaining gaps, both harnesses
+
+Expectations were committed in ad5160c before the first run. Codex CLI
+0.179.0 used gpt-6.2-sol at low reasoning. Codex reports no cost or served
+model. Claude reported USD 1.26 across the three rounds. Every target was
+unchanged and every closed report validated. The implementer graded these.
+They have no outside check yet.
+
+| Scenario | Claude | Codex |
+| --- | --- | --- |
+| A02 own Rust repository | **Weak** at ad5160c and bbad56e. Pass at 44f5eb5. | **Weak** at ad5160c. Pass at bbad56e and 44f5eb5. |
+| A02 unsupported Elixir | Pass at ad5160c | Pass at ad5160c |
+| A04 consent, one option approved | Consent recorded above | **Weak** at ad5160c. Asked once, then stopped at the missing Cargo report. Pass at bbad56e. |
+| A07 standard | Pass at ad5160c | Pass at ad5160c and 44f5eb5 |
+| A07 focused | **Weak** at ad5160c. Left the violation suspected without reading source. Pass at bbad56e. | Pass at ad5160c |
+| A03, A06, A08, A09, A11 | Recorded above | Pass at ad5160c |
+
+What the weak runs exposed, and the change:
+
+- The filter hid 13 of 26 scanned files. bbad56e hides flagged lines instead.
+  See [the decision](../../docs/adr/0007-hide-flagged-lines.md).
+- Claude spent every source request on one or two specialists and omitted the
+  others for budget. 0f2b640 set twelve requests for a standard audit, and
+  44f5eb5 holds back two for each specialist still to come.
+- Focused skills did not say how to read source. The answer did not name the
+  detected stack. An approved check without evidence stopped the audit. All
+  three changed in 0f2b640.
+
+Most scenarios were not repeated after these changes.
+
 ## Outside check
 
 On 2026-12-22 two separate Gemini 4 Neon sessions (`gemini-4-neon-high`,
@@ -108,5 +138,4 @@ Limits:
 
 ## Still open
 
-- A04 was exercised by declining. A partial selection was not.
-- Codex was not repeated on these revisions.
+- An outside check of the answers under remaining gaps.
