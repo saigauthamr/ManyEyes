@@ -99,10 +99,13 @@ def sample(args, root, plan):
     served = sorted({usage.get("canonicalModel", name)
                      for name, usage in (result.get("modelUsage") or {}).items()})
     stages = []
+    omitted = []
     for file in reports.glob("manyeyes-*/session.json"):
-        stages.append([stage["family"] for stage in json.loads(file.read_text()).get("specialists", [])])
+        session = json.loads(file.read_text())
+        stages.append([stage["family"] for stage in session.get("specialists", [])])
+        omitted.append(session.get("omitted", {}))
     record = {"servedModels":served,"modelMatched":CLAUDE_MODEL in served if harness == "claude" else None,
-              "stages":stages,"label":label,"harness":harness,"scope":scope,"arm":arm,"command":command,
+              "stages":stages,"omitted":omitted,"label":label,"harness":harness,"scope":scope,"arm":arm,"command":command,
               "revision":before["head"],"status":status,"subtype":result.get("subtype"),
               "seconds":round(time.monotonic()-begin,2),"timeout":timeout,
               "usage":result.get("usage"),"costUsd":result.get("total_cost_usd"),

@@ -14,6 +14,11 @@ terms still withhold the whole file. The same rule covers excerpts, the
 delivery sample and citations.
 
 Secret names now appear in excerpts and may reach the model and the saved
-report. Common lines such as a NODE_AUTH_TOKEN key, id-token: write and
-secrets: inherit remain withheld. Widening the exception needs a separate
-decision.
+report.
+
+The maintainer later approved three more forms as whole lines: a
+NODE_AUTH_TOKEN key set to a bare reference, `id-token: write` and
+`secrets: inherit`. Trailing text on such a line, or any other key that
+contains a sensitive term, still withholds the file. For example,
+`GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}` remains withheld. Widening the
+exception further needs a separate decision.

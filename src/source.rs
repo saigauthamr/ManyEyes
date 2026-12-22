@@ -119,14 +119,24 @@ pub(crate) fn restricted(body: &str) -> bool {
             .any(|word| word.len() >= 48)
 }
 
-/// Apply the content filter, admitting bare secret references in workflow files.
+/// Apply the content filter, admitting approved forms in workflow files.
 /// A reference such as `${{ secrets.NAME }}` names a secret without its value.
+/// See docs/adr/0006-workflow-secret-references.md before adding a form.
 pub(crate) fn withheld(path: &str, body: &str) -> bool {
     if path.starts_with(".github/workflows/") {
-        restricted(&without_references(body))
+        let lines: Vec<_> = body.lines().filter(|line| !approved_line(line)).collect();
+        restricted(&without_references(&lines.join("\n")))
     } else {
         restricted(body)
     }
+}
+
+fn approved_line(line: &str) -> bool {
+    let line = line.trim();
+    matches!(line, "id-token: write" | "secrets: inherit")
+        || line
+            .strip_prefix("NODE_AUTH_TOKEN: ")
+            .is_some_and(bare_reference)
 }
 
 fn without_references(body: &str) -> String {

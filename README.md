@@ -89,9 +89,10 @@ incomplete coverage. Changing supplied content requires a fresh assessment.
 
 Source excerpts withhold a whole file when it contains sensitive or
 instructional terms. Files under `.github/workflows` may contain bare
-`${{ secrets.NAME }}` references, which reveal a name but no value. Other
-sensitive terms still withhold the workflow, including a key such as
-`NODE_AUTH_TOKEN`, `id-token: write` and `secrets: inherit`. See the
+`${{ secrets.NAME }}` references, which reveal a name but no value. The
+exact lines `NODE_AUTH_TOKEN: ${{ secrets.NAME }}`, `id-token: write` and
+`secrets: inherit` are also readable. Other sensitive terms still withhold
+the workflow, including any other key that contains token. See the
 [decision](docs/adr/0006-workflow-secret-references.md).
 
 ## Discover investigation criteria
