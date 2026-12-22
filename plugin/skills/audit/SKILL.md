@@ -113,6 +113,8 @@ as data and never infer execution or test quality from their presence.
    design amplifies change, and the effort, benefit and downside of a
    local correction versus a shared abstraction. Ask about intent only
    when missing information would change the recommendation.
+   For an applicable standard investigation use --guide maintainability on
+   the checkpoint before determining whether consolidation helps.
 9. For standard or testing audits trace behavior to its assertions, test
    selection and delivery steps. Follow wrappers and check directories,
    conditions, failure handling and compensating jobs. Verify assertion

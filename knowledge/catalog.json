@@ -45,18 +45,6 @@
       "guide": "# Follow failures to the next gate\n\nUse when a developer asks which failures could reach release. An allowed\nfailure may keep optional work useful. It is material when an intended\ngate loses a signal downstream.\n\n1. Start with the public release event. Trace the invocation, working\n   directory, script wrappers and each result consumer. Name the failing\n   command and its nonzero outcome before interpreting job status.\n2. Check step and job tolerance separately. Inspect later steps that read\n   the original outcome. Check whether job dependencies, conditions or a\n   required check can compensate. A second job with the same test is not\n   compensation unless it applies to the same event, revision and gate.\n3. Cite each link. Separate static prediction, actual execution, hosted\n   job status, merge enforcement and release protection. Use a current\n   authorized run or ruleset report if available. Otherwise use committed\n   workflow excerpts and leave remote enforcement unknown.\n4. Treat advisory preview and explicitly experimental matrix legs as\n   legitimate candidates for tolerance. Check that the mandatory legs\n   still carry the intended signal. Dynamic or reusable workflows with\n   missing resolved inputs leave a gap.\n5. If a mandatory signal is lost, remove the local tolerance or preserve\n   the outcome and add a corrective gate. Removing tolerance is usually a\n   small change but can interrupt diagnostic steps. A corrective step can\n   retain diagnostics and costs another condition to test. Ask for one\n   negative hosted trace and the actual required-check configuration.\n\nPractice pair: a test step with continue-on-error followed by no failure\nconsumer can remain green after a nonzero exit. The same step with an\nalways-applicable later check of steps.tests.outcome that runs exit 1\npreserves job-level propagation. Verify both source paths. Do not infer\na merge or release bypass from either fixture alone.\n\nProvenance: original ManyEyes procedure based on the K01 comparison.\nSee the pinned GitHub Actions syntax reference for platform semantics."
     },
     {
-      "id": "maintainability.planned",
-      "version": 1,
-      "family": "maintainability",
-      "description": "Specialist guide planned",
-      "applicability": "See project competencies",
-      "evidenceNeeds": [],
-      "state": "planned",
-      "requires": [],
-      "sources": [],
-      "guide": null
-    },
-    {
       "id": "testing.planned",
       "version": 1,
       "family": "testing",
@@ -139,6 +127,54 @@
         }
       ],
       "guide": "Choose a concrete input, failure or upcoming change. Trace each consumer to the intended policy point. Ask which path misses the change and which existing control compensates. Consider contract compatibility, rollout and enforcement cost. With no graph, inspect a bounded source sample and do not claim completeness. Confirm only the supported crossing and describe what evidence would overturn it."
+    },
+    {
+      "id": "maintainability.domain-divergence",
+      "version": 1,
+      "family": "maintainability",
+      "description": "Check equivalent inputs under shared intent",
+      "applicability": "Multiple implementations decide the same business outcome",
+      "evidenceNeeds": [
+        "Policy",
+        "Two callers",
+        "Boundary input and outputs"
+      ],
+      "state": "runnable",
+      "requires": [
+        "shared.evidence"
+      ],
+      "sources": [
+        {
+          "url": "https://github.com/google/eng-practices/blob/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/standard.md",
+          "license": "CC-BY-3.0",
+          "use": "reference"
+        }
+      ],
+      "guide": "Start with a public action and locate other consumers of the same decision. Inventory ownership and contractual scope. Compare equivalent inputs at and just after a boundary. Verify each branch and classify convergence, divergence, intentional variation or unresolved intent. Never infer that similar names or values imply one rule. Recommend the smallest justified correction and weigh the cost of coupling independent decisions."
+    },
+    {
+      "id": "maintainability.change-amplification",
+      "version": 1,
+      "family": "maintainability",
+      "description": "Trace the files that must change together",
+      "applicability": "Feature or behavior requires synchronized edits across consumers",
+      "evidenceNeeds": [
+        "Requested change",
+        "Callers or dispatch tables",
+        "Ownership and tests"
+      ],
+      "state": "runnable",
+      "requires": [
+        "shared.evidence"
+      ],
+      "sources": [
+        {
+          "url": "https://github.com/google/eng-practices/blob/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/standard.md",
+          "license": "CC-BY-3.0",
+          "use": "reference"
+        }
+      ],
+      "guide": "Choose one realistic policy or feature change. Trace compatible states from entry to validation, dispatch, persistence and test coverage. Identify independently edited tables or branches and show what breaks if one stays old. Check whether generation or a shared source already prevents drift. Estimate effort and risks of local tests, one canonical mapping or leaving intentional variation alone. Complexity metrics only locate leads."
     }
   ]
 }

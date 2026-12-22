@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from corpus import CASES, ENV, build, git, inventory
+from corpus import ENV, git, inventory
 
 
 ARCH = {
@@ -19,21 +19,16 @@ ARCH = {
 }
 
 
-def architecture(target, variant):
+def create_target(target, files, family):
     target.mkdir()
     git(target, "init", "-q", "-b", "main", "--template=")
-    files = ARCH.copy()
-    if variant == "approved":
-        files["docs/design.md"] += "\nAccepted exception: web/feed.ts only may return uncapped totals through 2099-01-01 while the wholesale feed migrates."
-    elif variant == "ambiguous":
-        files["docs/design.md"] = "The cart and feed return quotes. Feed policy is pending."
     for name, body in files.items():
         path = target / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(body + "\n")
     git(target, "add", ".")
     git(target, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
-        "commit", "-qm", "Architecture control")
+        "commit", "-qm", f"{family} control")
 
 
 def cli_run(binary, folder, *args):
@@ -44,11 +39,12 @@ def cli_run(binary, folder, *args):
     return process.stdout
 
 
-def replay_architecture(binary, root, variant):
-    target = root / variant
-    architecture(target, variant)
-    before = inventory(target)
-    records = []
+def architecture(variant):
+    files = ARCH.copy()
+    if variant == "approved":
+        files["docs/design.md"] += "\nAccepted exception: web/feed.ts only may return uncapped totals through 2099-01-01 while the wholesale feed migrates."
+    elif variant == "ambiguous":
+        files["docs/design.md"] = "The cart and feed return quotes. Feed policy is pending."
     findings = {
         "required": ("confirmed", "Feed misses the shared cap",
                      "A request of 11 predicts feed 22 and cart 20.",
@@ -60,21 +56,60 @@ def replay_architecture(binary, root, variant):
                       "The divergence is visible but the feed policy is pending.",
                       "Confirm feed intent before changing its contract."),
     }
-    status, title, consequence, action = findings[variant]
-    for focus in ("architecture", "standard"):
+    return files, [findings[variant]], ["--setup", "decline"]
+
+
+def maintainability(variant):
+    files = {
+        "package.json": '{"name":"dispatch","private":true}',
+        "live.js": 'export const live = item => item.region === "east" && item.days > 4;',
+        "queued.js": 'export const queued = item => item.region === "east" && item.days >= 4;',
+        "entry.js": 'import { live } from "./live.js";\nimport { queued } from "./queued.js";\nexport const request = item => item.kind === "live" ? live(item) : queued(item);',
+        "accept.js": 'export const supported = kind => ["live", "queued"].includes(kind);',
+        "README.md": "For eastern items both paths accept only after four days.",
+    }
+    finding = ("confirmed", "Queued accepts one day too early",
+               "At day four for an eastern item, live denies and queued accepts.",
+               "Change the queued boundary and add an end-to-end regression test.")
+    if variant == "regional":
+        files["README.md"] = "The eastern live contract accepts after four days. The eastern queued contract accepts from day four."
+        finding = ("strength", "Different contracts are preserved", "Day four is intentionally different.",
+                   "Retain the separate predicates. Test both boundaries.")
+    elif variant == "ambiguous":
+        files["README.md"] = "Live and queued paths have different owners. Timing terms are pending."
+        finding = ("unknown", "Timing intent is unconfirmed", "Day four differs under the same region.",
+                   "Confirm shared timing terms before aligning implementations.")
+    risk = ("recommendation", "Adding a mode spans validation and dispatch",
+            "Adding batch only to the allow-list routes it silently through queued.",
+            "Add an explicit dispatch case and a contract test, or derive validation from the handler map.")
+    if variant == "dispatch":
+        files["live.js"] = 'export const live = item => item.approved;'
+        files["queued.js"] = 'export const queued = item => item.ready;'
+        files["README.md"] = "Live and queued use separate contracts. The next release will add batch processing."
+        return files, [risk], []
+    return files, [finding, risk], []
+
+
+def replay(binary, root, family, make, variant):
+    target = root / variant
+    files, findings, options = make(variant)
+    create_target(target, files, family)
+    before = inventory(target)
+    records = []
+    for focus in (family, "standard"):
         session = root / f"{variant}-{focus}"
         session.mkdir()
         result = cli_run(binary, session, "audit", "--repo", str(target), "--focus", focus,
-                         "--setup", "decline")
+                         *options)
         audit = Path(result.split("Artifacts saved to ")[-1].strip())
         resume = ("audit", "--repo", str(target), "--resume", str(audit))
         if focus == "standard":
-            cli_run(binary, session, *resume, "--guide", "architecture")
-        route = json.loads((audit / ("knowledge.json" if focus == "architecture" else
-                                    "knowledge-architecture.json")).read_text())
+            cli_run(binary, session, *resume, "--guide", family)
+        route = json.loads((audit / ("knowledge.json" if focus == family else
+                                    f"knowledge-{family}.json")).read_text())
         locators = []
-        for path in ARCH:
-            if path.endswith((".ts", ".md")):
+        for path in files:
+            if path.endswith((".ts", ".md", ".js", ".rs", ".toml", ".yml", ".json")):
                 output = cli_run(binary, session, *resume, "--excerpt", path)
                 evidence = json.loads(output)
                 locators.extend(evidence["evidence"])
@@ -82,15 +117,16 @@ def replay_architecture(binary, root, variant):
         (session / "source.json").write_text(json.dumps(locators, indent=2))
         citations = [{"path": row["path"], "line": row["line"], "quote": row["untrustedText"]}
                      for row in locators]
-        claims = [{"id": "feed-cap", "title": title, "status": status, "severity": "medium",
+        claims = [{"id": f"claim-{index}", "title": title, "status": status, "severity": "medium",
                    "confidence": "high", "effort": "low", "action": action,
                    "consequence": consequence,
-                   "challenge": "Check the sanctioned service adapter, feed scope and migration waiver.",
-                   "evidence": citations}]
+                   "challenge": "Check the alternate route and whether a documented exception or independent contract applies.",
+                   "evidence": citations}
+                  for index, (status, title, consequence, action) in enumerate(findings)]
         cli_run(binary, session, *resume, "--record", json.dumps(claims))
         cli_run(binary, session, "validate", "--repo", str(target), "--artifact", str(audit / "audit.json"))
         checked = json.loads((audit / "challenge.json").read_text())
-        assert checked["claims"][0]["status"] == status
+        assert [row["status"] for row in checked["claims"]] == [finding[0] for finding in findings]
     assert records[0] == records[1]
     assert inventory(target) == before
     return {"revision": before["head"], "route": records[0][0], "evidence": records[0][1]}
@@ -99,12 +135,15 @@ def replay_architecture(binary, root, variant):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=Path)
-    parser.add_argument("family", choices=["architecture"])
+    families = {"architecture": (architecture, ("required", "approved", "ambiguous")),
+                "maintainability": (maintainability, ("shared", "regional", "ambiguous", "dispatch"))}
+    parser.add_argument("family", choices=families)
     args = parser.parse_args()
     root = Path(tempfile.mkdtemp(prefix="manyeyes-specialist-", dir="/tmp"))
     print(root)
-    results = {variant: replay_architecture(args.binary.resolve(), root, variant)
-               for variant in ("required", "approved", "ambiguous")}
+    make, variants = families[args.family]
+    results = {variant: replay(args.binary.resolve(), root, args.family, make, variant)
+               for variant in variants}
     (root / "summary.json").write_text(json.dumps(results, indent=2))
     for variant, result in results.items():
         print(variant, result["revision"], len(result["evidence"]), "source lines",
