@@ -26,6 +26,8 @@ struct Reference {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Claim {
+    criterion: Option<String>,
+    criterion_version: Option<u32>,
     challenge: Option<String>,
     consequence: Option<String>,
     id: String,
@@ -189,6 +191,7 @@ pub fn assess(repo: &Repo, revision: &str, input: Value) -> Result<Assessment> {
         rows.push(json!({"id":claim.id,"title":claim.title,"status":status,"requestedStatus":requested,
             "evidence":evidence,"counterevidence":counter,"dissent":claim.dissent,"uncertainPremises":uncertain_premises,
             "cause":claim.cause,"dependsOn":claim.depends_on,"challenge":claim.challenge,"consequence":claim.consequence,"severity":claim.severity,"confidence":claim.confidence,"effort":claim.effort,
+            "criterion":claim.criterion,"criterionVersion":claim.criterion_version,
             "priority":rank,"rationale":rationale,"action":claim.action}));
     }
     let mut roots = BTreeMap::new();
@@ -269,6 +272,11 @@ fn describe(lines: &mut Vec<String>, row: &Value) {
         field("rationale")
     ));
     lines.push(format!("  - Suggested action: {}", plain(field("action"))));
+    if let (Some(criterion), Some(version)) =
+        (row["criterion"].as_str(), row["criterionVersion"].as_u64())
+    {
+        lines.push(format!("  - Criterion {} v{version}", plain(criterion)));
+    }
     for (key, label) in [("consequence", "Consequence"), ("challenge", "Challenge")] {
         if let Some(text) = row[key].as_str() {
             lines.push(format!("  - {label}: {}", plain(text)));

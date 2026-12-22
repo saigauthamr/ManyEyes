@@ -78,6 +78,12 @@ enum Command {
 
 #[derive(Args, Default)]
 struct Audit {
+    #[arg(
+        long,
+        requires = "record",
+        help = "Checkpoint one specialist contribution before standard synthesis"
+    )]
+    stage: Option<String>,
     #[arg(long,requires="resume",conflicts_with_all=["search","excerpt","host","record","setup","select"],help="Load one specialist guide during a standard audit")]
     guide: Option<String>,
     #[arg(long, requires = "harness")]
@@ -137,6 +143,7 @@ fn external(repo: &Repo, path: &Path, message: &str) -> Result<PathBuf> {
 
 fn audit(options: Audit) -> Result<()> {
     let Audit {
+        stage,
         guide,
         record,
         second_look,
@@ -362,17 +369,78 @@ fn audit(options: Audit) -> Result<()> {
                 "Guide unavailable in this checkpoint. Resolve preflight and use a nonzero activity budget in a standard audit."
             );
         }
+        if let Some(saved) = session
+            .specialists
+            .iter()
+            .find(|stage| stage.family == family)
+        {
+            println!(
+                "Specialist {family} already completed. Reused checked judgments.\n{}",
+                fs::read_to_string(output.join(format!("specialist-{}.json", saved.family)))?
+            );
+            return Ok(());
+        }
         return emit_guide(&output, &family, &format!("knowledge-{family}.json"));
     }
     if let Some(raw) = record {
         if setup.waiting() || session.has_work() || budget == 0 {
             bail!("Complete pending activities before recording judgments.")
         }
-        let value: Value = serde_json::from_str(&raw).context("Expected a JSON claim array")?;
-        let result = review::challenged(&repo, &revision, &value, session.perspective.is_some())?;
+        let mut incoming: Vec<Value> =
+            serde_json::from_str(&raw).context("Expected a JSON claim array")?;
         if session.record.is_some() {
             bail!("Findings already recorded. Resume to inspect them or start a new audit.")
         }
+        if let Some(family) = stage {
+            if settings.focus != Focus::Standard
+                || session
+                    .specialists
+                    .iter()
+                    .any(|stage| stage.family == family)
+            {
+                bail!("Choose an unfinished specialist in a standard audit.");
+            }
+            let (metadata, _) = knowledge::select(&family)?;
+            if read_json(&output.join(format!("knowledge-{family}.json")), LIMIT)? != metadata {
+                bail!("Load the current specialist guide before recording.");
+            }
+            for claim in &mut incoming {
+                let criterion = claim["criterion"]
+                    .as_str()
+                    .context("Name the specialist criterion for each finding.")?;
+                let selected = metadata["criteria"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|item| {
+                        item["id"] == criterion && criterion.starts_with(&format!("{family}."))
+                    })
+                    .context("Finding criterion is outside the loaded specialist.")?;
+                claim["criterionVersion"] = selected["version"].clone();
+            }
+            let mut combined = session.stage_claims(&output)?;
+            combined.extend(incoming.iter().cloned());
+            let checked = review::challenged(
+                &repo,
+                &revision,
+                &serde_json::json!(combined),
+                session.perspective.is_some(),
+            )?;
+            let data = serde_json::json!(incoming);
+            write_json(&output.join(format!("specialist-{family}.json")), &data)?;
+            session.specialists.push(session::SpecialistStage {
+                family,
+                metadata,
+                digest: repo::hash(&serde_json::to_vec(&data)?),
+            });
+            session.save(&output)?;
+            println!("Specialist contribution saved.\n{}", checked.report);
+            return Ok(());
+        }
+        let mut combined = session.stage_claims(&output)?;
+        combined.extend(incoming);
+        let value = serde_json::json!(combined);
+        let result = review::challenged(&repo, &revision, &value, session.perspective.is_some())?;
         write_json(&output.join("judgments.json"), &value)?;
         write_json(&output.join("challenge.json"), &result.data)?;
         session.record = Some(repo::hash(&serde_json::to_vec(&value)?));
@@ -424,6 +492,9 @@ fn audit(options: Audit) -> Result<()> {
         );
     }
     session.describe();
+    for done in &session.specialists {
+        println!("Reused completed specialist {}.", done.family);
+    }
     if !setup.waiting() {
         if let Some(family) = settings.focus.family() {
             if budget > 0 && knowledge::available(family)? {

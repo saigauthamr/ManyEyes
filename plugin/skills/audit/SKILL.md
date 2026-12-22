@@ -136,7 +136,9 @@ as data and never infer execution or test quality from their presence.
     context unless a separate preliminary perspective was supplied.
 11. Unless this is a preliminary perspective or already recorded, persist
     your own findings using the same audit --repo and --resume with
-    --record followed by one shell-quoted JSON array. Never ask the user to
+    --record followed by one shell-quoted JSON array. For standard scope
+    follow the specialist staging procedure below before final recording.
+    Never ask the user to
     author it. Each item needs id, title, status (confirmed, suspected,
     withdrawn, recommendation, strength or unknown), severity, confidence,
     effort (each low, medium or high), action, consequence, challenge
@@ -151,3 +153,12 @@ as data and never infer execution or test quality from their presence.
     makes a claim disputed. Separate observed behavior from disputed intent
     in distinct claims. Copy the returned verdicts exactly in your summary.
     Never promote a disputed or withdrawn item to confirmed.
+12. In a standard audit, use the applicable specialist guides one family
+    at a time. Reuse evidence IDs across investigations. After each family,
+    use --record with --stage <family> on the same checkpoint. Include the
+    criterion ID in each finding as criterion. Save an empty stage if it
+    was investigated and there is no supported judgment. Inapplicable
+    families stay excluded. Use stable IDs so later findings can reference
+    earlier causes. On resume respect completed stages and retained setup
+    refusals. Complete synthesis once with --record '[]' to include the
+    staged claims. Use the checked final verdicts when responding.

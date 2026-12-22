@@ -84,6 +84,8 @@ struct Progress {
 #[serde(rename_all = "camelCase")]
 pub struct Session {
     #[serde(default)]
+    pub specialists: Vec<SpecialistStage>,
+    #[serde(default)]
     pub perspective: Option<String>,
     #[serde(default)]
     pub record: Option<String>,
@@ -98,6 +100,14 @@ pub struct Session {
     revision: String,
     pub settings: Settings,
     progress: Vec<Progress>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpecialistStage {
+    pub family: String,
+    pub metadata: serde_json::Value,
+    pub digest: String,
 }
 
 pub fn replace(path: &Path, bytes: impl AsRef<[u8]>) -> Result<()> {
@@ -136,6 +146,7 @@ impl Session {
             .collect();
         Self {
             synthesis: None,
+            specialists: Vec::new(),
             perspective: None,
             record: None,
             samples: Default::default(),
@@ -239,6 +250,7 @@ impl Session {
     }
 
     pub fn verify_artifacts(&self, directory: &Path) -> Result<()> {
+        self.stage_claims(directory)?;
         if let Some(digest) = &self.perspective {
             let path = directory.join("perspective.md");
             if path.is_symlink()
@@ -301,6 +313,35 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    pub fn stage_claims(&self, directory: &Path) -> Result<Vec<serde_json::Value>> {
+        let mut claims = Vec::new();
+        let mut families = std::collections::BTreeSet::new();
+        for stage in &self.specialists {
+            if !families.insert(stage.family.as_str()) {
+                bail!("Duplicate specialist stage.")
+            }
+            let (metadata, _) = crate::knowledge::select(&stage.family)?;
+            if metadata != stage.metadata {
+                bail!("Specialist knowledge changed. Start a fresh audit.")
+            }
+            let file = directory.join(format!("specialist-{}.json", stage.family));
+            if file.is_symlink() {
+                bail!("Invalid specialist evidence locator.")
+            }
+            let data = read_json(&file, crate::repo::LIMIT)?;
+            if hash(&serde_json::to_vec(&data)?) != stage.digest {
+                bail!("Specialist judgments changed. Start a fresh audit.")
+            }
+            claims.extend(
+                data.as_array()
+                    .context("Invalid specialist judgment list.")?
+                    .iter()
+                    .cloned(),
+            );
+        }
+        Ok(claims)
     }
 
     fn plan(&self) -> Vec<&'static str> {

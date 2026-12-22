@@ -97,6 +97,14 @@ Adding a criterion means adding a versioned entry in knowledge/catalog.json,
 pinning its sources and running the checks. Reference IDs resolve only to
 other catalog entries. They cannot read files from the audited project.
 
+For a standard audit, the skill loads each applicable family by calling
+`manyeyes audit --repo PATH --resume DIRECTORY --guide FAMILY`. The
+investigator records one checked contribution at a time. The checkpoint
+retains those findings and their criterion versions for the final report.
+Resume verifies the input, catalog and contribution digests before reuse.
+If an earlier version's checkpoint cannot be resumed, start a fresh audit
+and keep the prior report directory.
+
 ## Trace component boundaries
 
 After preflight, standard and architecture audits save a source sample in

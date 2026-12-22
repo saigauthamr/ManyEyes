@@ -187,6 +187,82 @@ def replay(binary, root, family, make, variant):
     return {"revision": before["head"], "route": records[0][0], "evidence": records[0][1]}
 
 
+def composition_target(target):
+    files = dict(ARCH)
+    files["package.json"] = '{"name":"quotes","type":"module","scripts":{"test":"node --test"}}'
+    files["Cargo.toml"] = '[package]\nname = "quote_support"\nversion = "0.1.0"\nedition = "2024"'
+    files["src/lib.rs"] = 'pub fn normalize(cent: u32) -> u32 { cent }'
+    files["check.test.js"] = 'import assert from "node:assert/strict";\nassert.equal(typeof 22, "number");'
+    files["accept.js"] = 'export const validates = kind => ["cart", "feed"].includes(kind);'
+    files[".github/workflows/release.yml"] = (
+        "name: Release\non: [push]\njobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n"
+        "      - id: tests\n        run: npm test\n        continue-on-error: true\n"
+        "      - if: steps.tests.outcome == 'failure'\n        run: exit 1"
+    )
+    create_target(target, files, "composition")
+
+
+def compose(binary, root):
+    target = root / "target"
+    composition_target(target)
+    before = inventory(target)
+    session = root / "session"
+    session.mkdir()
+    scopes = [
+        ("architecture", "architecture.propagation", "cap", "confirmed",
+         "Feed bypasses the cap", "At quantity 11 feed returns 22 while cart returns 20.",
+         "Route the feed through quote.", ["entry.ts", "web/cart.ts", "web/feed.ts", "service.ts", "store.ts", "docs/design.md"], None),
+        ("maintainability", "maintainability.change-amplification", "dispatch", "recommendation",
+         "Mode support is edited in two places", "A valid new mode would fall through to feed unless dispatch is updated.",
+         "Keep the allow-list and supported handlers together.", ["accept.js", "entry.ts"], None),
+        ("testing", "testing.assertion-oracle", "coverage", "confirmed",
+         "The missing cap can escape the test", "The test checks a constant and never observes either request path.",
+         "Assert the capped result of the real request in a test.", ["check.test.js", "entry.ts"], None),
+        ("delivery", "delivery.release-path", "green", "withdrawn",
+         "Verify can stay green after failed tests", "The subsequent condition restores job failure.",
+         "Preserve the restoring gate. Confirm actual release enforcement separately.", [".github/workflows/release.yml"], None),
+    ]
+    started = cli_run(binary, session, "audit", "--repo", str(target))
+    audit = Path(started.split("Artifacts saved to ")[-1].strip())
+    resume = ("audit", "--repo", str(target), "--resume", str(audit))
+    cli_run(binary, session, *resume, "--setup", "decline")
+    stamp = (audit / "components.json").stat().st_mtime_ns
+    for family, criterion, name, status, title, consequence, action, paths, cause in scopes:
+        cli_run(binary, session, *resume, "--guide", family)
+        citations = []
+        for path in paths:
+            evidence = json.loads(cli_run(binary, session, *resume, "--excerpt", path))
+            citations.extend({"path": row["path"], "line": row["line"], "quote": row["untrustedText"]}
+                             for row in evidence["evidence"])
+        claim = {"id": name, "criterion": criterion, "title": title, "status": status,
+                 "severity": "medium", "confidence": "high", "effort": "low",
+                 "action": action, "consequence": consequence,
+                 "challenge": "Check the other caller and any compensating path before finalizing.",
+                 "evidence": citations}
+        if cause:
+            claim["cause"] = cause
+        if name == "green":
+            claim["counterevidence"] = citations[-2:]
+            claim["dissent"] = ["Hosted release settings are unobserved."]
+        claims=[claim]
+        if family == "architecture":
+            claims.append(dict(claim, id="feed-output", cause="cap",
+                               title="Feed returns more than cart on equivalent input"))
+        cli_run(binary, session, *resume, "--record", json.dumps(claims), "--stage", family)
+        if family == "architecture":
+            again = cli_run(binary, session, *resume)
+            assert "Reused completed specialist architecture" in again
+            assert (audit / "components.json").stat().st_mtime_ns == stamp
+            assert json.loads((audit / "setup.json").read_text())["choice"] == "decline"
+    cli_run(binary, session, *resume, "--record", "[]")
+    cli_run(binary, session, "validate", "--repo", str(target), "--artifact", str(audit / "audit.json"))
+    final = json.loads((audit / "audit.json").read_text())
+    assert final["review"]["groups"][0]["symptoms"] == ["feed-output"]
+    assert final["review"]["claims"][-1]["status"] == "withdrawn"
+    assert len(final["specialists"]) == 4 and inventory(target) == before
+    print(audit, final["state"], final["revision"])
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=Path)
@@ -194,10 +270,13 @@ def main():
                 "maintainability": (maintainability, ("shared", "regional", "ambiguous", "dispatch")),
                 "testing": (testing, ("shape", "compensated")),
                 "delivery": (delivery, ("guarded", "unguarded", "runtime"))}
-    parser.add_argument("family", choices=families)
+    parser.add_argument("family", choices=[*families, "composition"])
     args = parser.parse_args()
     root = Path(tempfile.mkdtemp(prefix="manyeyes-specialist-", dir="/tmp"))
     print(root)
+    if args.family == "composition":
+        compose(args.binary.resolve(), root)
+        return
     make, variants = families[args.family]
     results = {variant: replay(args.binary.resolve(), root, args.family, make, variant)
                for variant in variants}

@@ -467,6 +467,64 @@ fn discovers_delivery_guide_and_follows_both_failure_paths() {
 }
 
 #[test]
+fn composes_checked_specialist_stages_and_resumes_without_recollection() {
+    let f = Fixture::new(json!({}));
+    f.put("tsconfig.json", "{}");
+    f.put("src/value.ts", "export const value = 4;");
+    f.commit();
+    let initial = f.run(&["audit", "--setup", "decline"]);
+    let dir = artifacts(&initial);
+    let saved = dir.to_str().unwrap();
+    let audit = |options: &[&str]| {
+        let mut args = vec!["audit", "--resume", saved];
+        args.extend_from_slice(options);
+        f.run(&args)
+    };
+    let stamp = dir
+        .join("components.json")
+        .metadata()
+        .unwrap()
+        .modified()
+        .unwrap();
+    for (family, criterion, id, cause) in [
+        ("architecture", "architecture.propagation", "cause", None),
+        (
+            "testing",
+            "testing.assertion-oracle",
+            "symptom",
+            Some("cause"),
+        ),
+    ] {
+        assert!(audit(&["--guide", family]).status.success());
+        let claim = json!([{"id":id,"criterion":criterion,"title":id,"status":"confirmed","cause":cause,
+            "consequence":"A consumer observes the value.","challenge":"Checked the only committed declaration.",
+            "severity":"medium","confidence":"high","effort":"low","action":"Review the shared value.",
+            "evidence":[{"path":"src/value.ts","line":1,"quote":"export const value = 4;"}]}]);
+        let result = audit(&["--record", &claim.to_string(), "--stage", family]);
+        assert!(result.status.success(), "{}", stderr(&result));
+    }
+    assert!(stdout(&audit(&["--guide", "architecture"])).contains("already completed"));
+    let resumed = audit(&[]);
+    assert!(stdout(&resumed).contains("Reused completed specialist architecture"));
+    assert_eq!(
+        dir.join("components.json")
+            .metadata()
+            .unwrap()
+            .modified()
+            .unwrap(),
+        stamp
+    );
+    assert_eq!(read(&dir.join("setup.json"))["choice"], "decline");
+    assert!(audit(&["--record", "[]"]).status.success());
+    let data = read(&dir.join("audit.json"));
+    assert_eq!(data["review"]["groups"][0]["symptoms"], json!(["symptom"]));
+    assert_eq!(data["review"]["claims"][0]["criterionVersion"], 1);
+    assert!(f.validate(&dir.join("audit.json")).status.success());
+    fs::write(dir.join("specialist-architecture.json"), "[]").unwrap();
+    assert!(stderr(&f.validate(&dir.join("audit.json"))).contains("Specialist judgments changed"));
+}
+
+#[test]
 fn standard_decision_report_validates_and_rejects_changed_conclusions() {
     let fixture = Fixture::new(json!({}));
     fixture.put("tsconfig.json", "{}");

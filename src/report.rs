@@ -98,6 +98,13 @@ pub fn render(
     if setup.limited() {
         report.push_str("Some capabilities were declined or remain pending. See [setup decisions](setup.json).\n");
     }
+    for stage in &session.specialists {
+        writeln!(
+            report,
+            "- Specialist {} · {} guide bytes. [Recorded contribution](specialist-{}.json).",
+            stage.family, stage.metadata["guideBytes"], stage.family
+        )?;
+    }
     report.push_str("\nSee [readiness](readiness.json), [guidance](guidance.json), [checked claims](challenge.json) and [judgments with quotations](judgments.json). Individual activity reports remain alongside this report.\n\n");
     report.push_str("## Checked findings\n\n");
     if let Some((_, details)) = checked.report.split_once("\n\nRevision ") {
@@ -112,7 +119,7 @@ pub fn render(
         report_name: "synthesis.md",
         data: json!({"schemaVersion":1,"criterion":CRITERION,"revision":revision,
             "focus":session.settings.focus,"state":state,"setup":setup,"confirmed":confirmed,
-            "strengths":strengths,"unresolved":unresolved,"review":checked.data}),
+            "strengths":strengths,"unresolved":unresolved,"review":checked.data,"specialists":session.specialists}),
         report,
     })
 }
