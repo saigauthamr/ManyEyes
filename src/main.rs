@@ -664,6 +664,27 @@ fn quoted(path: &Path) -> String {
     format!("'{}'", path.display().to_string().replace('\'', "'\\''"))
 }
 
+/// Search advice for every specialist. It adds no criterion and no requests.
+const BROAD: &str = "Start broad, then follow the evidence. Turn the question below into one search across the whole repository, without --in, for a name you saw in the map or an earlier result. Combine it with a free --files or --related. Then open a caller, or a control that could prevent the problem, in a file that setup did not name. Narrow with --in only after a broad result shows where to look, and continue with --page when the matches you need are not shown. Skip a request that an earlier result already answers, and stop once the evidence settles the question. Unused requests are fine.";
+
+fn opening(family: &str) -> Option<&'static str> {
+    Some(match family {
+        "architecture" => {
+            "Question: which code outside a component uses the operation it is meant to own, and does each user go through the intended entry?"
+        }
+        "maintainability" => {
+            "Question: where else is this rule, limit or list of values decided, and does each place agree?"
+        }
+        "testing" => {
+            "Question: which tests mention the operation that matters most, and which of its callers do they never exercise?"
+        }
+        "delivery" => {
+            "Question: which steps use the result that should stop a release, and can any path reach the release without it?"
+        }
+        _ => return None,
+    })
+}
+
 /// Focused skills rely on this text because a harness may not let them open the audit skill.
 const READING: &str = "Read committed source with this audit and --resume <directory>. --files [<directory or glob>] lists files and --related <path> shows importers and mentions. Both are free. --search '<literal>' covers every eligible file, with --in <directory or glob>, --word, --ignore-case, --regex, --context <0-5> and --page <n>. --excerpt <path>:<first line> returns up to 80 lines. Combine up to eight of these four options in one command, repeated or mixed. Each distinct --search or --excerpt counts as one source request. If any part is invalid nothing is read or counted. Send --guide and --record in their own commands. Only a complete search with no match supports a claim that something is absent, and only for the files it searched.";
 const RECORDING: &str = "Findings are not saved yet. Investigate, look for the strongest contrary evidence, then run this audit with --resume <directory> and --record '<JSON array>' once. Each item needs id, title, status (confirmed, suspected, withdrawn, recommendation, strength or unknown), severity, confidence and effort (each low, medium or high), action, consequence, challenge (the strongest alternative and how it was resolved) and evidence (an array of objects with path, line and source, where source is the ID printed after a search or excerpt that shows that line, or quote with one complete committed line instead). Optional fields are counterevidence (same shape), dissent (array of unresolved objections), dependsOn (earlier ids) and cause (an earlier id). Matching counterevidence or any dissent makes a claim disputed, so put resolved alternatives in challenge. Prose is a single line of at most 400 characters. Save '[]' when nothing is supported. Answer from the checked verdicts. Skip saving in a preliminary second look.";
@@ -707,6 +728,12 @@ fn emit_guide(output: &Path, family: &str, file: &str) -> Result<()> {
         names.join(", "),
         text.join("\n\n")
     );
+    if let Some(question) = opening(family) {
+        println!("\n{BROAD} {question}");
+    }
+    if let Some(saved) = retrieval::retrieved(output)? {
+        println!("\n{saved}");
+    }
     Ok(())
 }
 

@@ -1097,6 +1097,60 @@ fn related(at: &Access, tree: &[Entry], path: &str) -> Result<Reply> {
     Ok(Reply { data, text })
 }
 
+/// Name what this audit already read, so a later specialist can reuse it for free.
+pub fn retrieved(output: &Path) -> Result<Option<String>> {
+    let mut saved = Vec::new();
+    for entry in std::fs::read_dir(output)?.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(id) = name.strip_prefix("source-").and_then(|id| id.get(..12)) else {
+            continue;
+        };
+        if entry.path().is_symlink() {
+            bail!("Source evidence must be a regular file.");
+        }
+        let data = crate::readiness::read_json(&entry.path(), 4 * LIMIT)?;
+        let asked = &data["request"];
+        let mut text = if let Some(query) = asked["search"].as_str() {
+            let within: Vec<_> = asked["in"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            let mut text = format!("search {query:?}");
+            if !within.is_empty() {
+                let _ = write!(text, " in {}", within.join(", "));
+            }
+            let _ = write!(text, " · {} matches", data["totalMatches"]);
+            if data["pages"].as_u64() > Some(1) {
+                let _ = write!(text, ", page {} of {}", asked["page"], data["pages"]);
+            }
+            if data["complete"] != true {
+                text.push_str(", INCOMPLETE");
+            }
+            text
+        } else {
+            let path = shown(asked["excerpt"].as_str().unwrap_or_default());
+            if data["status"] == "observed" {
+                format!("{path} from line {}", asked["line"])
+            } else {
+                format!("{path} · nothing readable")
+            }
+        };
+        let _ = write!(text, " · source {id}");
+        saved.push((entry.metadata()?.modified()?, text));
+    }
+    saved.sort();
+    if saved.is_empty() {
+        return Ok(None);
+    }
+    let saved: Vec<_> = saved.into_iter().map(|(_, text)| text).collect();
+    Ok(Some(format!(
+        "Already retrieved in this audit. Reuse these before asking again:\n- {}",
+        saved.join("\n- ")
+    )))
+}
+
 pub fn requests(output: &Path) -> Result<usize> {
     Ok(std::fs::read_dir(output)?
         .flatten()

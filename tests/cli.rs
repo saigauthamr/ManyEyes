@@ -2623,6 +2623,237 @@ fn a_refused_batch_reads_nothing_and_says_how_to_recover() {
     assert_eq!(spent(&dir), 6);
 }
 
+/// A project far larger than twelve reads. Names and order change, the behavior does not.
+fn greenhouse(names: [&str; 4], guarded: bool) -> Fixture {
+    let [filler, caller, valve, guard] = names;
+    let f = Fixture::new(json!({}));
+    for n in 0..260 {
+        let shared = n % 15;
+        let line = format!("export const log{n} = (n: number) => n > {n} ? 'high' : 'low';\n");
+        f.put(
+            &format!("{filler}/bay{:02}/log{n:03}.ts", n % 20),
+            format!(
+                "import {{ log{shared} }} from '../bay{shared:02}/log{shared:03}';\n{}",
+                line.repeat(6)
+            ),
+        );
+    }
+    for folder in [caller, valve, guard] {
+        for n in 0..12 {
+            f.put(
+                &format!("{folder}/part{n:02}.ts"),
+                format!("export const part{n} = {n};\n"),
+            );
+        }
+    }
+    f.put(
+        &format!("{valve}/water.ts"),
+        "export const openFor = (minutes: number) => pump.run(minutes);\n",
+    );
+    f.put(
+        &format!("{guard}/limits.ts"),
+        "import { openFor } from '../VALVE/water';\nexport const LONGEST = 20;\nexport const openSafely = (m: number) => openFor(Math.min(m, LONGEST));\n".replace("VALVE", valve),
+    );
+    let call = if guarded { "openSafely" } else { "openFor" };
+    let from = if guarded {
+        format!("{guard}/limits")
+    } else {
+        format!("{valve}/water")
+    };
+    f.put(
+        &format!("{caller}/night.ts"),
+        format!("import {{ {call} }} from '../{from}';\nexport const night = (asked: number) => {call}(asked);\n"),
+    );
+    f.commit();
+    f
+}
+
+#[test]
+fn unfamiliar_behavior_is_followed_beyond_setup_within_the_same_allowance() {
+    for names in [
+        ["aaa", "zcall", "yvalve", "xguard"],
+        ["mid", "aplan", "zpipe", "bkeep"],
+    ] {
+        let [_, caller, valve, guard] = names;
+        for guarded in [false, true] {
+            let f = greenhouse(names, guarded);
+            let before = f.git(&["status", "--porcelain"]);
+            let setup = f.run(&["audit"]);
+            let dir = artifacts(&setup);
+            for text in ["night.ts", "limits.ts", "openFor", "LONGEST"] {
+                assert!(!stdout(&setup).contains(text), "{text}");
+            }
+            let guide = ask(&f, &dir, &["--guide", "maintainability"]);
+            assert!(guide.contains("Start broad"), "{guide}");
+            assert!(!guide.contains("Already retrieved"));
+            // One broad search names the caller and the control in directories setup only counted.
+            let found = ask(
+                &f,
+                &dir,
+                &[
+                    "--search",
+                    "openFor",
+                    "--related",
+                    &format!("{valve}/water.ts"),
+                ],
+            );
+            assert!(found.contains("· complete"));
+            let limits = format!("{guard}/limits.ts");
+            let night = format!("{caller}/night.ts");
+            assert!(found.contains(&limits));
+            assert_eq!(found.contains(&night), !guarded, "{found}");
+            let read = ask(
+                &f,
+                &dir,
+                &[
+                    "--excerpt",
+                    &limits,
+                    "--search",
+                    "openSafely",
+                    "--files",
+                    caller,
+                ],
+            );
+            assert!(read.contains("export const LONGEST = 20;"));
+            assert_eq!(read.contains(&format!("{night}\n")), guarded, "{read}");
+            assert_eq!(spent(&dir), 3);
+            let later = ask(&f, &dir, &["--guide", "testing"]);
+            let kept = later
+                .split("Already retrieved")
+                .nth(1)
+                .expect("earlier results");
+            for part in [
+                "search \"openFor\"",
+                "search \"openSafely\"",
+                &format!("{limits} from line 1"),
+            ] {
+                assert!(kept.contains(part), "{part}\n{later}");
+            }
+            let claims = if guarded {
+                json!([])
+            } else {
+                json!([{"id":"night","criterion":"maintainability.domain-divergence","title":"Night watering skips the limit",
+                    "status":"confirmed","severity":"high","confidence":"high","effort":"low","action":"Call openSafely.",
+                    "consequence":"A long request runs past the limit.","challenge":"A complete search shows no other guard.",
+                    "evidence":[{"path":night,"line":2,"quote":"export const night = (asked: number) => openFor(asked);"}]}])
+            };
+            ask(
+                &f,
+                &dir,
+                &[
+                    "--record",
+                    &claims.to_string(),
+                    "--stage",
+                    "maintainability",
+                ],
+            );
+            ask(
+                &f,
+                &dir,
+                &[
+                    "--record",
+                    "[]",
+                    "--omit",
+                    "architecture=inapplicable",
+                    "--omit",
+                    "testing=inapplicable",
+                    "--omit",
+                    "delivery=inapplicable",
+                ],
+            );
+            assert!(f.validate(&dir.join("audit.json")).status.success());
+            let audit = fs::read_to_string(dir.join("synthesis.md")).unwrap();
+            assert_eq!(audit.contains("Night watering skips the limit"), !guarded);
+            assert_eq!(f.git(&["status", "--porcelain"]), before);
+        }
+    }
+}
+
+#[test]
+fn interrupted_or_denied_batches_leave_the_audit_usable() {
+    let f = greenhouse(["aaa", "zcall", "yvalve", "xguard"], true);
+    f.put(
+        "xguard/keys.ts",
+        "const password = 'marker-9c1';\nexport const next = 1;\nexport const pump = 2;\n",
+    );
+    f.commit();
+    let dir = artifacts(&f.run(&["audit"]));
+    let saved = dir.to_str().unwrap();
+    // A killed command keeps whole records only, and the checkpoint still resumes.
+    let mut child = f
+        .command()
+        .args([
+            "audit",
+            "--resume",
+            saved,
+            "--search",
+            "log",
+            "--files",
+            "--excerpt",
+            "xguard/limits.ts",
+            "--repo",
+        ])
+        .arg(&f.repo)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    child.kill().unwrap();
+    child.wait().unwrap();
+    for entry in fs::read_dir(&dir).unwrap().flatten() {
+        if entry.file_name().to_string_lossy().starts_with("source-") {
+            assert!(read(&entry.path())["request"].is_object());
+        }
+    }
+    let used = spent(&dir);
+    let mixed = ask(
+        &f,
+        &dir,
+        &[
+            "--files",
+            "xguard",
+            "--search",
+            "marker-9c1",
+            "--excerpt",
+            "xguard/keys.ts",
+            "--excerpt",
+            ".env",
+        ],
+    );
+    assert!(
+        mixed.contains("1 hidden")
+            && mixed.contains("2 hidden")
+            && mixed.contains("3|export const pump = 2;")
+    );
+    assert!(!mixed.contains("password ="), "{mixed}");
+    assert!(mixed.contains(".env · No such committed path"));
+    assert_eq!(spent(&dir), used + 3);
+    let guide = ask(&f, &dir, &["--guide", "maintainability"]);
+    assert!(
+        guide.contains("search \"marker-9c1\" · 0 matches"),
+        "{guide}"
+    );
+    assert!(guide.contains(".env · nothing readable"), "{guide}");
+    // Eight wide requests stay within the documented page and excerpt limits.
+    let g = Fixture::new(json!({}));
+    for n in 0..8 {
+        g.put(
+            &format!("src/w{n}.ts"),
+            format!("// {}\n", "wide ".repeat(75)).repeat(500),
+        );
+    }
+    g.commit();
+    let dir = session(&g, "maintainability");
+    let many: Vec<String> = (0..8)
+        .flat_map(|n| ["--excerpt".into(), format!("src/w{n}.ts")])
+        .collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    let text = ask(&g, &dir, &many);
+    assert_eq!(text.matches("Continue with --excerpt").count(), 8);
+    assert!(text.len() < 8 * 80 * 410, "{}", text.len());
+    assert!(ask(&g, &dir, &["--search", "wide", "--files"]).len() < 12_000);
+}
+
 #[test]
 fn combined_requests_each_count_against_the_allowance() {
     let f = Fixture::new(json!({}));

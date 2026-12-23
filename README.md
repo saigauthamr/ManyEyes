@@ -112,6 +112,8 @@ For a standard audit, the skill loads each applicable family by calling
 `manyeyes audit --repo PATH --resume DIRECTORY --guide FAMILY`. The
 investigator records one checked contribution at a time. The checkpoint
 retains those findings and their criterion versions for the final report.
+Each guide opens with one broad search question and lists the searches and
+reads this audit already made, so a later family can reuse them for free.
 After each contribution the CLI names the families that remain. It refuses
 to close the audit until each one has a stage or a stated reason, given as
 `--omit FAMILY=inapplicable` or `--omit FAMILY=budget`. The report repeats
