@@ -9,6 +9,8 @@ description = "Evidence-backed engineering assessments"
 [dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
+globset = { version = "0.4", default-features = false }
+regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml_ng = "0.10.0"

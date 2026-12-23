@@ -30,13 +30,32 @@ pub fn excluded(path: &str) -> bool {
 
 impl Inventory {
     pub fn discover(repo: &Repo, revision: &str) -> Result<Self> {
-        let tree = repo.git(&["ls-tree", "-rz", revision])?;
+        let mut tree = repo.tree(revision)?;
+        // Root files describe the project, so they come before nested ones.
+        tree.sort_by_cached_key(|entry| (entry.path.matches('/').count(), entry.path.clone()));
+        let cargo: Vec<_> = tree
+            .iter()
+            .filter(|entry| {
+                entry.regular
+                    && local_path(&entry.path)
+                    && !excluded(&entry.path)
+                    && entry.path.rsplit('/').next() == Some("Cargo.toml")
+            })
+            .collect();
+        let mut workspaces = BTreeSet::new();
+        repo.bodies(&cargo, |entry, body| {
+            if body.is_some_and(|body| {
+                body.lines()
+                    .any(|line| line.split('#').next().unwrap_or("").trim() == "[workspace]")
+            }) {
+                workspaces.insert(entry.path.clone());
+            }
+            Ok(())
+        })?;
         let mut result = Self::default();
-        for entry in tree.split_terminator('\0') {
-            let Some((header, path)) = entry.split_once('\t') else {
-                continue;
-            };
-            if !local_path(path) || !header.starts_with("100") || path.len() > 240 {
+        for entry in &tree {
+            let path = entry.path.as_str();
+            if !local_path(path) || !entry.regular || path.len() > 240 {
                 result.omitted += 1;
                 continue;
             }
@@ -49,16 +68,7 @@ impl Inventory {
             let name = path.rsplit('/').next().unwrap_or_default();
             let label = match name {
                 "Cargo.toml" => {
-                    let workspace = result.manifests.len() < 32
-                        && repo
-                            .blob(revision, path)
-                            .ok()
-                            .flatten()
-                            .is_some_and(|body| {
-                                body.lines().any(|line| {
-                                    line.split('#').next().unwrap_or("").trim() == "[workspace]"
-                                })
-                            });
+                    let workspace = workspaces.contains(path);
                     result.workspace |= workspace;
                     result.manifests.push(format!(
                         "Rust / Cargo{}: {path}",
@@ -99,7 +109,7 @@ impl Inventory {
                     continue;
                 }
             };
-            if result.controls.len() < 64 {
+            if result.controls.len() < 2000 {
                 result.controls.push(format!("{label}: {path}"));
             } else {
                 result.omitted += 1;
@@ -112,8 +122,21 @@ impl Inventory {
         let mut out = String::from(
             "\n## Committed scope\n\nDirty state unknown. Local changes and untracked files are excluded. No target programs run. Paths indicate candidates, not executed controls.\n",
         );
-        for line in self.manifests.iter().chain(&self.controls).take(80) {
-            let _ = writeln!(out, "- {line}");
+        let mut groups: Vec<(&str, Vec<&str>)> = Vec::new();
+        for line in self.manifests.iter().chain(&self.controls) {
+            let (label, path) = line.split_once(": ").unwrap_or(("Other", line));
+            match groups.iter_mut().find(|(name, _)| *name == label) {
+                Some((_, paths)) => paths.push(path),
+                None => groups.push((label, vec![path])),
+            }
+        }
+        for (label, paths) in &groups {
+            let shown = paths[..paths.len().min(6)].join(", ");
+            let _ = if paths.len() > 6 {
+                writeln!(out, "- {label}: {shown} and {} more", paths.len() - 6)
+            } else {
+                writeln!(out, "- {label}: {shown}")
+            };
         }
         if self.manifests.is_empty() {
             out.push_str("Unsupported or unidentified stack. No Cargo or npm manifest detected. Supply build context for a source review.\n");
@@ -131,11 +154,10 @@ impl Inventory {
                 "- {name}/ excluded as likely generated or third-party output."
             );
         }
-        let omitted =
-            self.omitted + (self.manifests.len() + self.controls.len()).saturating_sub(80);
         let _ = writeln!(
             out,
-            "{omitted} additional entries omitted by path, type or display limits. Tree listing limited to 1 MiB. Workspace detection samples up to 32 manifests."
+            "{} other entries not shown. List and filter every readable file with --files, whatever its place in this summary.",
+            self.omitted
         );
         let questions = match focus {
             Focus::Standard => "component boundaries, maintainability, tests and delivery",

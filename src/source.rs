@@ -1,88 +1,156 @@
 use crate::{
     inventory::excluded,
-    readiness::Focus,
-    repo::{Repo, hash, local_path},
-    session::replace,
+    repo::{Entry, LIMIT, local_path},
 };
-use anyhow::{Result, bail};
-use clap::Args;
-use serde_json::{Value, json};
-use std::path::Path;
+use serde_json::Value;
+use std::{collections::BTreeMap, fmt::Write};
 
-#[derive(Args, Default)]
-pub struct Request {
-    #[arg(long, conflicts_with = "excerpt")]
-    search: Option<String>,
-    #[arg(long)]
-    excerpt: Option<String>,
-    #[arg(long, requires = "excerpt", default_value_t = 1)]
-    line: usize,
-}
-
-fn criteria(focus: Focus) -> &'static str {
-    match focus {
-        Focus::Architecture => {
-            "Follow entry, adapter and implementation. Check intended dependency direction and exceptions before calling an edge a violation."
-        }
-        Focus::Testing => {
-            "Compare the assertion with a wrong implementation that would pass. Check other tests and distinguish selection from execution."
-        }
-        Focus::Delivery => {
-            "Follow the release path from command outcome through later jobs and gates. Keep hosted enforcement unknown without suitable observations."
-        }
-        Focus::Maintainability => {
-            "Trace one input through callers and compare outcomes. Check whether separate policies justify the difference."
-        }
-        Focus::Standard => {
-            "Trace entry to behavior, compare alternate paths and check the tests and delivery controls that protect it."
-        }
+/// Why a committed path is outside the readable scope, or None when it is eligible.
+fn refusal(path: &str) -> Option<&'static str> {
+    let lower = path.to_ascii_lowercase();
+    if excluded(path) {
+        return Some("generated or vendored directory");
     }
+    if !local_path(path) || path.len() > 240 {
+        return Some("unsupported path characters");
+    }
+    if path
+        .split('/')
+        .any(|part| part.starts_with('.') && part != ".github")
+    {
+        return Some("hidden path");
+    }
+    if [
+        "secret",
+        "credential",
+        "password",
+        "token",
+        "private_key",
+        "agents.md",
+        "claude.md",
+    ]
+    .iter()
+    .any(|word| lower.contains(word))
+    {
+        return Some("sensitive path name");
+    }
+    let named = matches!(
+        path,
+        "CODEOWNERS" | ".github/CODEOWNERS" | "docs/CODEOWNERS"
+    );
+    (!named && kind(path).is_none()).then_some("file type")
 }
 
 pub(crate) fn allowed(path: &str) -> bool {
-    local_path(path)
-        && path.len() <= 240
-        && !excluded(path)
-        && !path
-            .split('/')
-            .any(|s| s.starts_with('.') && s != ".github")
-        && ![
-            "secret",
-            "credential",
-            "password",
-            "token",
-            "private_key",
-            "agents.md",
-            "claude.md",
-        ]
-        .iter()
-        .any(|word| path.to_ascii_lowercase().contains(word))
-        && (matches!(
-            path,
-            "CODEOWNERS" | ".github/CODEOWNERS" | "docs/CODEOWNERS"
-        ) || path.rsplit_once('.').is_some_and(|(_, ext)| {
-            matches!(
-                ext,
-                "rs" | "js"
-                    | "mjs"
-                    | "cjs"
-                    | "jsx"
-                    | "ts"
-                    | "tsx"
-                    | "mts"
-                    | "cts"
-                    | "py"
-                    | "go"
-                    | "java"
-                    | "ex"
-                    | "exs"
-                    | "toml"
-                    | "json"
-                    | "yaml"
-                    | "yml"
-                    | "md"
-            )
-        }))
+    refusal(path).is_none()
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Kind {
+    Code,
+    Test,
+    Config,
+    Docs,
+}
+
+fn kind(path: &str) -> Option<Kind> {
+    let (_, extension) = path.rsplit_once('.')?;
+    Some(match extension {
+        "rs" | "js" | "mjs" | "cjs" | "jsx" | "ts" | "tsx" | "mts" | "cts" | "py" | "go"
+        | "java" | "ex" | "exs" => {
+            let name = path.rsplit('/').next().unwrap_or_default();
+            let test = path
+                .split('/')
+                .any(|part| matches!(part, "test" | "tests" | "__tests__" | "spec" | "e2e"))
+                || [".test.", ".spec.", "_test.", "_spec."]
+                    .iter()
+                    .any(|mark| name.contains(mark))
+                || name.starts_with("test_");
+            if test { Kind::Test } else { Kind::Code }
+        }
+        "toml" | "json" | "yaml" | "yml" => Kind::Config,
+        "md" => Kind::Docs,
+        _ => return None,
+    })
+}
+
+pub(crate) fn kind_of(path: &str) -> Kind {
+    kind(path).unwrap_or(Kind::Config)
+}
+
+/// Committed files the investigator may read, and why the others are left out.
+pub(crate) struct Scope<'a> {
+    pub eligible: Vec<&'a Entry>,
+    pub excluded: BTreeMap<String, usize>,
+    /// Files of an accepted type that exceed the size limit for one file.
+    pub large: Vec<&'a str>,
+}
+
+pub(crate) fn scope<'a>(tree: &'a [Entry], wanted: impl Fn(&str) -> bool) -> Scope<'a> {
+    let mut scope = Scope {
+        eligible: Vec::new(),
+        excluded: BTreeMap::new(),
+        large: Vec::new(),
+    };
+    for entry in tree.iter().filter(|entry| wanted(&entry.path)) {
+        let reason = if entry.regular {
+            refusal(&entry.path)
+        } else {
+            Some("link or submodule")
+        };
+        match reason {
+            Some("file type") => {
+                let name = entry.path.rsplit('/').next().unwrap_or_default();
+                let kind = name
+                    .rsplit_once('.')
+                    .filter(|(_, ext)| {
+                        ext.len() <= 12 && ext.bytes().all(|b| b.is_ascii_alphanumeric())
+                    })
+                    .map_or("no extension".into(), |(_, ext)| format!(".{ext}"));
+                *scope.excluded.entry(kind).or_default() += 1;
+            }
+            Some(reason) => *scope.excluded.entry(reason.into()).or_default() += 1,
+            None if entry.size > LIMIT => scope.large.push(&entry.path),
+            None => scope.eligible.push(entry),
+        }
+    }
+    scope
+}
+
+/// Take the largest file of each directory first, so names never decide what a sample holds.
+pub(crate) fn spread<'a>(mut entries: Vec<&'a Entry>) -> Vec<&'a Entry> {
+    fn folder(entry: &Entry) -> &str {
+        entry.path.rsplit_once('/').map_or("", |(folder, _)| folder)
+    }
+    entries.sort_by(|a, b| {
+        folder(a)
+            .cmp(folder(b))
+            .then(b.size.cmp(&a.size))
+            .then(a.path.cmp(&b.path))
+    });
+    let mut turn = 0;
+    let mut last = None;
+    let mut ranked: Vec<_> = entries
+        .into_iter()
+        .map(|entry| {
+            turn = if last == Some(folder(entry)) {
+                turn + 1
+            } else {
+                0
+            };
+            last = Some(folder(entry));
+            (turn, entry)
+        })
+        .collect();
+    ranked.sort_by(|(x, a), (y, b)| x.cmp(y).then(b.size.cmp(&a.size)).then(a.path.cmp(&b.path)));
+    ranked.into_iter().map(|(_, entry)| entry).collect()
+}
+
+/// Show committed text without letting it move the cursor or start a new output line.
+pub(crate) fn shown(text: &str) -> String {
+    text.replace('\r', "\\r")
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029")
 }
 
 fn concealed(body: &str) -> bool {
@@ -235,147 +303,19 @@ fn bare_reference(expression: &str) -> bool {
         })
 }
 
-/// Shorten evidence IDs for display. Saved files keep them in full.
-pub fn brief(value: &Value) -> Value {
-    match value {
-        Value::Array(items) => items.iter().map(brief).collect(),
-        Value::Object(map) => map
-            .iter()
-            .map(|(key, item)| match item.as_str() {
-                Some(id) if key == "id" && id.len() == 64 => (key.clone(), json!(&id[..12])),
-                _ => (key.clone(), brief(item)),
-            })
-            .collect(),
-        other => other.clone(),
-    }
-}
-
-/// Print a preflight sample with each source line as [line, id, text, path, lead], omitting absent parts.
-/// Harnesses cut long output, so repeated keys crowd out the steps that follow.
-pub fn sample(value: &Value) -> Value {
-    match value {
-        Value::Array(items) => items.iter().map(sample).collect(),
-        Value::Object(map) if map.contains_key("untrustedText") => {
-            ["line", "id", "untrustedText", "path", "lead"]
-                .into_iter()
-                .filter_map(|key| map.get(key).filter(|item| !item.is_null()))
-                .cloned()
-                .collect()
+/// Print sampled rows as numbered source grouped by path. Saved files keep IDs and metadata.
+pub(crate) fn listing(out: &mut String, path: &str, rows: &[&Value]) {
+    let _ = writeln!(out, "{}", shown(path));
+    for row in rows {
+        let _ = write!(
+            out,
+            "{}|{}",
+            row["line"],
+            shown(row["untrustedText"].as_str().unwrap_or_default())
+        );
+        if let Some(lead) = row["lead"].as_str() {
+            let _ = write!(out, " [lead: {}]", shown(lead));
         }
-        Value::Object(map) => map
-            .iter()
-            .map(|(key, item)| (key.clone(), sample(item)))
-            .collect(),
-        other => other.clone(),
-    }
-}
-
-/// Lines returned by one excerpt, and matches returned by one search.
-const EXCERPT: usize = 80;
-const MATCHES: usize = 16;
-
-impl Request {
-    pub fn active(&self) -> bool {
-        self.search.is_some() || self.excerpt.is_some()
-    }
-
-    pub fn collect(&self, repo: &Repo, revision: &str, focus: Focus, output: &Path) -> Result<()> {
-        if self.line == 0
-            || self.search.as_ref().is_some_and(|q| {
-                q.trim().is_empty() || q.len() > 96 || q.chars().any(char::is_control)
-            })
-        {
-            bail!("Use a positive line or a literal search of 1–96 bytes.");
-        }
-        let mut evidence: Vec<Value> = Vec::new();
-        let limit = if self.search.is_some() {
-            MATCHES
-        } else {
-            EXCERPT
-        };
-        let mut scanned = 0;
-        let mut bytes = 0;
-        let mut skipped = 0;
-        let mut hidden = Vec::new();
-        let mut hidden_total = 0;
-        let mut reason = "No matching lines in the bounded selection. Narrow the query or request an eligible path.";
-        let tree = repo.git(&["ls-tree", "-rlz", revision])?;
-        for entry in tree.split_terminator('\0') {
-            let Some((header, path)) = entry.split_once('\t') else {
-                continue;
-            };
-            if self.excerpt.as_deref().is_some_and(|wanted| wanted != path) {
-                continue;
-            }
-            if !header.starts_with("100") || !allowed(path) {
-                skipped += 1;
-                if self.excerpt.is_some() {
-                    reason = "Excluded path, file type or link. Supply a regular, non-sensitive source file.";
-                }
-                continue;
-            }
-            let size = header
-                .split_whitespace()
-                .last()
-                .and_then(|s| s.parse::<usize>().ok())
-                .unwrap_or(usize::MAX);
-            if size > 65536 || size + bytes > 262144 || scanned >= 32 {
-                skipped += 1;
-                reason = "File or byte limit reached. Request one smaller file or supply a sanitized excerpt.";
-                continue;
-            }
-            scanned += 1;
-            bytes += size;
-            let Ok(Some(body)) = repo.blob(revision, path) else {
-                skipped += 1;
-                reason = "Unreadable committed text. Supply a UTF-8 excerpt.";
-                continue;
-            };
-            let Some(lines) = visible(path, &body) else {
-                skipped += 1;
-                reason = "File withheld because it holds key material or hidden control characters. Supply a sanitized excerpt.";
-                continue;
-            };
-            for (i, line) in lines.into_iter().enumerate() {
-                let Some(line) = line else {
-                    if self.search.is_some() {
-                        hidden_total += 1;
-                    } else if i + 1 >= self.line && i + 1 < self.line.saturating_add(EXCERPT) {
-                        hidden_total += 1;
-                        hidden.push(i + 1);
-                    }
-                    continue;
-                };
-                if self.search.as_ref().map_or(
-                    i + 1 >= self.line && i + 1 < self.line.saturating_add(EXCERPT),
-                    |q| line.contains(q),
-                ) {
-                    if line.len() > 400 || evidence.len() >= limit {
-                        skipped += 1;
-                        reason = "Line or result limit reached. Narrow the query or provide a shorter excerpt.";
-                        continue;
-                    }
-                    let id = hash(format!("{revision}\0{path}\0{i}\0{line}").as_bytes());
-                    evidence.push(json!({"id":id,"path":path,"line":i+1,"untrustedText":line}));
-                }
-            }
-        }
-        if self.excerpt.as_deref().is_some_and(|path| !allowed(path)) {
-            reason = "Path outside the permitted source scope. Choose a repository-relative regular source file.";
-        }
-        if hidden_total > 0 && skipped == 0 {
-            reason = "Potentially sensitive or instructional lines are hidden. Treat their content as unknown.";
-        }
-        let request = json!({"search":self.search,"excerpt":self.excerpt,"line":self.line});
-        let result = json!({"request":request,"revision":revision,"focus":focus,"procedure":criteria(focus),
-            "limits":format!("Per request: 32 files, 64 KiB each, 256 KiB total, {limit} lines of at most 400 bytes. Committed regular files only."),
-            "hiddenLines":hidden,"hiddenLineCount":hidden_total,"scanned":scanned,"bytes":bytes,"skippedFilesOrLines":skipped,
-            "status":if evidence.is_empty() {"unknown"} else {"observed"},
-            "limitation":if evidence.is_empty() || skipped>0 || hidden_total>0 {Some(reason)} else {None},
-            "evidence":evidence});
-        let data = serde_json::to_vec_pretty(&result)?;
-        replace(&output.join(format!("source-{}.json", hash(&data))), &data)?;
-        println!("{}", serde_json::to_string_pretty(&brief(&result))?);
-        Ok(())
+        out.push('\n');
     }
 }

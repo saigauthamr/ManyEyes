@@ -4,7 +4,11 @@ use crate::{
 };
 use anyhow::Result;
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write,
+    path::Path,
+};
 
 fn scripts(value: &Value) -> Vec<Value> {
     let mut name = "test";
@@ -75,53 +79,60 @@ fn assertion(text: &str) -> Option<String> {
     }
 }
 
+/// Rows and files each group may contribute, so no single group fills the sample.
+const ROWS: usize = 48;
+const GROUPS: [(usize, usize, usize); 3] = [(4, 4, 12), (8, 12, 20), (16, 4, 48)];
+
 pub fn collect(repo: &Repo, revision: &str, output: &Path) -> Result<()> {
-    let tree = repo.git(&["ls-tree", "-rz", revision])?;
-    let mut evidence = Vec::new();
-    let mut skipped = 0;
-    let mut bytes = 0;
-    let mut files = 0;
-    for entry in tree.split_terminator('\0') {
-        let Some((header, path)) = entry.split_once('\t') else {
-            continue;
+    let tree = repo.tree(revision)?;
+    let group = |path: &str| -> Option<usize> {
+        let name = path.rsplit('/').next().unwrap_or_default();
+        if matches!(name, "package.json" | "package-lock.json") {
+            Some(0)
+        } else if path.starts_with(".github/workflows/") {
+            Some(1)
+        } else if source::kind_of(path) == source::Kind::Test || name.ends_with(".rs") {
+            Some(2)
+        } else {
+            None
+        }
+    };
+    let scope = source::scope(&tree, |path| group(path).is_some());
+    let mut skipped = scope.large.len();
+    let mut chosen = Vec::new();
+    for (index, (most, _, _)) in GROUPS.iter().enumerate() {
+        let members: Vec<_> = scope
+            .eligible
+            .iter()
+            .copied()
+            .filter(|entry| group(&entry.path) == Some(index))
+            .collect();
+        skipped += members.len().saturating_sub(*most);
+        let mut members = source::spread(members);
+        if index == 0 {
+            // The root manifest and its lock describe the project more often than nested ones.
+            members.sort_by_key(|entry| entry.path.matches('/').count());
+        } else {
+            members.sort_by_key(|entry| source::kind_of(&entry.path) != source::Kind::Test);
+        }
+        chosen.extend(members.into_iter().take(*most));
+    }
+    let mut evidence: Vec<Value> = Vec::new();
+    let mut workflows = 0;
+    repo.bodies(&chosen, |entry, body| {
+        let path = entry.path.as_str();
+        let Some(body) = body else {
+            skipped += 1;
+            return Ok(());
         };
-        if !header.starts_with("100") || !source::allowed(path) {
-            continue;
-        }
-        let name = path.rsplit('/').next().unwrap_or("");
-        let workflow = path.starts_with(".github/workflows/");
-        let rust = name.ends_with(".rs");
-        let manifest = matches!(name, "package.json" | "package-lock.json");
-        if !manifest
-            && !workflow
-            && !rust
-            && !path.contains(".test.")
-            && !path.contains(".spec.")
-            && !path
-                .split('/')
-                .any(|p| matches!(p, "test" | "tests" | "__tests__"))
-        {
-            continue;
-        }
-        if files >= 32 || evidence.len() >= 48 {
-            skipped += 1;
-            continue;
-        }
-        files += 1;
-        let Ok(Some(body)) = repo.blob(revision, path) else {
-            skipped += 1;
-            continue;
-        };
-        if bytes + body.len() > 1024 * 1024 {
-            skipped += 1;
-            continue;
-        }
-        bytes += body.len();
         let digest = hash(body.as_bytes());
-        if manifest {
+        let index = group(path).unwrap_or(2);
+        let (_, rows, total) = GROUPS[index];
+        let mut own = 0;
+        if index == 0 {
             let Ok(value) = serde_json::from_str::<Value>(&body) else {
                 skipped += 1;
-                continue;
+                return Ok(());
             };
             let chain = scripts(&value);
             if !chain.is_empty() {
@@ -132,10 +143,15 @@ pub fn collect(repo: &Repo, revision: &str, output: &Path) -> Result<()> {
                     .as_str()
                     .filter(|s| s.len() <= 100 && !source::restricted(s))
                 {
-                    if key.len() > 200 || source::restricted(key) || evidence.len() >= 48 {
+                    if key.len() > 200
+                        || source::restricted(key)
+                        || own >= rows
+                        || evidence.len() >= total
+                    {
                         skipped += 1;
                         return;
                     }
+                    own += 1;
                     evidence.push(json!({"path":path,"digest":digest,"declaringPackage":key,"nodeEngine":engine}));
                 }
             };
@@ -145,11 +161,11 @@ pub fn collect(repo: &Repo, revision: &str, output: &Path) -> Result<()> {
                     record(key, entry);
                 }
             }
-            continue;
+            return Ok(());
         }
         let Some(lines) = source::visible(path, &body) else {
             skipped += 1;
-            continue;
+            return Ok(());
         };
         for (i, line) in lines.into_iter().enumerate() {
             let Some(line) = line else {
@@ -174,25 +190,69 @@ pub fn collect(repo: &Repo, revision: &str, output: &Path) -> Result<()> {
             {
                 continue;
             }
-            if line.len() > 400 || evidence.len() >= 48 {
+            // Pinned setup actions rarely explain how a failure travels.
+            let setup = index == 1 && line.contains("uses:") && !line.contains("uses: ./");
+            if setup
+                || line.len() > 400
+                || own >= rows
+                || evidence.len() >= ROWS
+                || index == 1 && workflows >= total
+            {
                 skipped += 1;
                 continue;
             }
+            own += 1;
+            workflows += usize::from(index == 1);
             let id = hash(format!("{revision}\0{path}\0{i}\0{line}").as_bytes());
-            let lead = if !workflow && !rust && line.contains("assert.") {
+            let lead = if index == 2 && !path.ends_with(".rs") && line.contains("assert.") {
                 assertion(line)
             } else {
                 None
             };
-            evidence.push(json!({"id":id,"path":path,"line":i+1,"untrustedText":line,"lead":lead}));
+            evidence
+                .push(json!({"id":id,"path":path,"line":i+1,"untrustedText":line,"lead":lead}));
         }
-    }
+        Ok(())
+    })?;
     let result =
         json!({"schemaVersion":1,"revision":revision,"evidence":evidence,"omitted":skipped});
     write_json(&output.join("quality.json"), &result)?;
-    println!(
-        "Test and delivery sample (untrusted, each line as [line, id, text, path, lead when present]). Follow assertions to implementation and show a wrong implementation that could pass. Check wrappers and working directories. Empty package key denotes the manifest root. Other keys identify the declaring lockfile package. Dynamic scripts, unsupported CI, execution, job results and merge rules stay unknown without corroboration.\n{}",
-        serde_json::to_string(&source::sample(&source::brief(&result)))?
-    );
+    println!("{}", render(&result));
     Ok(())
+}
+
+pub fn render(data: &Value) -> String {
+    let mut out = format!(
+        "Test and delivery sample (untrusted, {} files or lines not sampled). Starting points only. Search for others. Follow assertions to implementation and show a wrong implementation that could pass. Check wrappers and working directories. A lockfile engine belongs to the package named beside it. Dynamic scripts, unsupported CI, execution, job results and merge rules stay unknown without corroboration.\n",
+        data["omitted"]
+    );
+    let mut files: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();
+    for item in data["evidence"].as_array().into_iter().flatten() {
+        let path = item["path"].as_str().unwrap_or_default();
+        if let Some(chain) = item["testChain"].as_array() {
+            let steps: Vec<_> = chain
+                .iter()
+                .map(|step| {
+                    format!(
+                        "{} = {}",
+                        step["pointer"].as_str().unwrap_or_default(),
+                        source::shown(step["command"].as_str().unwrap_or_default())
+                    )
+                })
+                .collect();
+            let _ = writeln!(out, "{path} test chain: {}", steps.join(" -> "));
+        } else if let Some(engine) = item["nodeEngine"].as_str() {
+            let owner = item["declaringPackage"]
+                .as_str()
+                .filter(|key| !key.is_empty())
+                .unwrap_or("manifest root");
+            let _ = writeln!(out, "{path} node engine {engine}, declared by {owner}");
+        } else {
+            files.entry(path).or_default().push(item);
+        }
+    }
+    for (path, rows) in files {
+        source::listing(&mut out, path, &rows);
+    }
+    out
 }

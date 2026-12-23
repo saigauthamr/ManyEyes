@@ -142,6 +142,16 @@ def delivery(variant):
     return files, [finding], []
 
 
+def excerpt(binary, session, resume, audit, path, line=1):
+    """Read a file through the CLI and return the saved record behind the printed text."""
+    cli_run(binary, session, *resume, "--excerpt", path, "--line", str(line))
+    for file in audit.glob("source-*.json"):
+        saved = json.loads(file.read_text())
+        if saved["request"]["excerpt"] == path and saved["request"]["line"] == line:
+            return saved
+    raise AssertionError(f"No saved excerpt for {path}")
+
+
 def replay(binary, root, family, make, variant):
     target = root / variant
     files, findings, options = make(variant)
@@ -167,12 +177,10 @@ def replay(binary, root, family, make, variant):
         locators = []
         for path in files:
             if path.endswith((".ts", ".md", ".js", ".rs", ".toml", ".yml", ".json")):
-                output = cli_run(binary, session, *resume, "--excerpt", path)
-                evidence = json.loads(output)
+                evidence = excerpt(binary, session, resume, audit, path)
                 locators.extend(evidence["evidence"])
                 if len(evidence["evidence"]) == 80 and path.endswith(".yml"):
-                    extra = cli_run(binary, session, *resume, "--excerpt", path, "--line", "81")
-                    locators.extend(json.loads(extra)["evidence"])
+                    locators.extend(excerpt(binary, session, resume, audit, path, 81)["evidence"])
         records.append((route, locators))
         (session / "source.json").write_text(json.dumps(locators, indent=2))
         citations = [{"path": row["path"], "line": row["line"], "quote": row["untrustedText"]}
@@ -237,7 +245,7 @@ def compose(binary, root):
         cli_run(binary, session, *resume, "--guide", family)
         citations = []
         for path in paths:
-            evidence = json.loads(cli_run(binary, session, *resume, "--excerpt", path))
+            evidence = excerpt(binary, session, resume, audit, path)
             citations.extend({"path": row["path"], "line": row["line"], "quote": row["untrustedText"]}
                              for row in evidence["evidence"])
         claim = {"id": name, "criterion": criterion, "title": title, "status": status,

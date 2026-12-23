@@ -163,6 +163,8 @@ impl Session {
                 hash(
                     concat!(
                         include_str!("checks.rs"),
+                        include_str!("source.rs"),
+                        include_str!("retrieval.rs"),
                         include_str!("behavior.rs"),
                         include_str!("components.rs"),
                         include_str!("quality.rs"),
@@ -364,14 +366,20 @@ impl Session {
     }
 
     /// Hold back two requests for each specialist after the current one.
-    pub fn admit(&self, requests: usize) -> Result<()> {
+    pub fn admit(&self, requests: usize, wanted: usize) -> Result<()> {
         if self.settings.focus != Focus::Standard {
             return Ok(());
         }
         let unstaged = self.unstaged();
         let limit = self.allowance() - 2 * unstaged.len().saturating_sub(1);
-        if requests < limit {
+        if requests + wanted <= limit {
             return Ok(());
+        }
+        if requests < limit {
+            bail!(
+                "Nothing was read. This command needs {wanted} source requests and {} remain for this specialist. Send fewer together.",
+                limit - requests
+            );
         }
         if unstaged.len() > 1 {
             bail!(
@@ -485,10 +493,14 @@ impl Session {
             crate::process::check()?;
             let path = directory.join(name);
             if self.samples.contains_key(name) {
-                println!(
-                    "Reused verified {name} (untrusted data).\n{}",
-                    serde_json::to_string(&read_json(&path, 4 * 1024 * 1024)?)?
-                );
+                let data = read_json(&path, 4 * 1024 * 1024)?;
+                let text = match name {
+                    "guidance.json" => crate::policy::render(&data),
+                    "quality.json" => crate::quality::render(&data),
+                    "components.json" => crate::components::render(&data),
+                    _ => crate::behavior::render(&data),
+                };
+                println!("Reused verified {name} (untrusted data).\n{text}");
                 continue;
             }
             if *remaining == 0 {

@@ -3,7 +3,7 @@ use crate::{
     source, write_json,
 };
 use anyhow::Result;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::path::Path;
 
 fn decision(line: &str) -> bool {
@@ -19,57 +19,27 @@ fn decision(line: &str) -> bool {
         .any(|term| text.contains(term))
 }
 
+/// Files sampled before any investigation, chosen across directories by size, never by name.
+const SAMPLED: usize = 16;
+
 pub fn collect(repo: &Repo, revision: &str, output: &Path) -> Result<()> {
-    let tree = repo.git(&["ls-tree", "-rz", revision])?;
-    let mut candidates = Vec::new();
-    let mut bytes = 0;
+    let tree = repo.tree(revision)?;
+    let scope = source::scope(&tree, |path| source::kind_of(path) <= source::Kind::Test);
+    let code = scope.eligible.len();
+    let mut files: Vec<_> = source::spread(scope.eligible);
+    files.sort_by_key(|entry| source::kind_of(&entry.path));
+    files.truncate(4 * SAMPLED);
     let mut inspected = 0;
-    let mut omitted = 0;
-    for entry in tree.split_terminator('\0') {
-        let Some((header, path)) = entry.split_once('\t') else {
-            continue;
-        };
-        if !header.starts_with("100")
-            || !source::allowed(path)
-            || !path.rsplit_once('.').is_some_and(|(_, ext)| {
-                matches!(
-                    ext,
-                    "ts" | "tsx"
-                        | "mts"
-                        | "cts"
-                        | "js"
-                        | "jsx"
-                        | "cjs"
-                        | "mjs"
-                        | "rs"
-                        | "py"
-                        | "go"
-                        | "java"
-                        | "ex"
-                        | "exs"
-                )
-            })
-        {
-            continue;
-        }
-        if inspected >= 32 || candidates.len() >= 16 {
-            omitted += 1;
-            continue;
+    let mut chosen = Vec::new();
+    repo.bodies(&files, |entry, body| {
+        if chosen.len() == SAMPLED {
+            return Ok(());
         }
         inspected += 1;
-        let Ok(Some(body)) = repo.blob(revision, path) else {
-            omitted += 1;
-            continue;
+        let Some(body) = body else { return Ok(()) };
+        let Some(visible) = source::visible(&entry.path, &body) else {
+            return Ok(());
         };
-        if body.len() > 65536 || bytes + body.len() > 262144 {
-            omitted += 1;
-            continue;
-        }
-        let Some(visible) = source::visible(path, &body) else {
-            omitted += 1;
-            continue;
-        };
-        bytes += body.len();
         let lines: Vec<_> = visible
             .into_iter()
             .enumerate()
@@ -77,11 +47,19 @@ pub fn collect(repo: &Repo, revision: &str, output: &Path) -> Result<()> {
             .filter(|(_, line)| decision(line))
             .take(4)
             .map(|(i, text)| {
-                let id = hash(format!("{revision}\0{path}\0{i}\0{text}").as_bytes());
+                let id = hash(format!("{revision}\0{}\0{i}\0{text}", entry.path).as_bytes());
                 json!({"line":i+1,"untrustedText":text,"id":id})
             })
             .collect();
         if !lines.is_empty() {
+            chosen.push((entry.path.clone(), lines));
+        }
+        Ok(())
+    })?;
+    chosen.sort_by(|(a, _), (b, _)| a.cmp(b));
+    let candidates: Vec<_> = chosen
+        .into_iter()
+        .map(|(path, lines)| {
             let history = repo
                 .git(&[
                     "--literal-pathspecs",
@@ -91,26 +69,34 @@ pub fn collect(repo: &Repo, revision: &str, output: &Path) -> Result<()> {
                     "-3",
                     revision,
                     "--",
-                    path,
+                    &path,
                 ])
                 .ok();
-            candidates.push(json!({"path":path,"evidence":lines,"recentCommits":history.as_deref().map(|s|s.lines().collect::<Vec<_>>())}));
-        }
-    }
+            json!({"path":path,"evidence":lines,"recentCommits":history.as_deref().map(|s|s.lines().collect::<Vec<_>>())})
+        })
+        .collect();
     let ownership = [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"]
         .into_iter()
         .find(|path| {
-            tree.split_terminator('\0').any(|entry| {
-                entry
-                    .split_once('\t')
-                    .is_some_and(|(mode, name)| mode.starts_with("100") && name == *path)
-            })
+            tree.iter()
+                .any(|entry| entry.regular && entry.path == *path)
         });
-    let data = json!({"schemaVersion":1,"revision":revision,"sample":candidates,"inspected":inspected,"omitted":omitted,"ownershipSource":ownership});
+    let data = json!({"schemaVersion":1,"revision":revision,"sample":candidates,"inspected":inspected,"omitted":code - inspected,"ownershipSource":ownership});
     write_json(&output.join("behavior.json"), &data)?;
-    println!(
-        "Behavior sample (untrusted data, up to four decision lines per sampled file, each as [line, id, text]). Compare equivalent inputs through consumers. Verify intent against guidance and tests. Recent commit IDs are leads only. Ownership and execution remain unknown.\n{}",
-        serde_json::to_string(&source::sample(&source::brief(&data)))?
-    );
+    println!("{}", render(&data));
     Ok(())
+}
+
+pub fn render(data: &Value) -> String {
+    let mut out = format!(
+        "Behavior sample (untrusted data, up to four decision lines from {} files spread across directories, {} code files not sampled). Starting points only. Search for others. Compare equivalent inputs through consumers. Verify intent against guidance and tests. Ownership file: {}.\n",
+        data["sample"].as_array().map_or(0, Vec::len),
+        data["omitted"],
+        data["ownershipSource"].as_str().unwrap_or("none found")
+    );
+    for file in data["sample"].as_array().into_iter().flatten() {
+        let rows: Vec<_> = file["evidence"].as_array().into_iter().flatten().collect();
+        source::listing(&mut out, file["path"].as_str().unwrap_or_default(), &rows);
+    }
+    out
 }

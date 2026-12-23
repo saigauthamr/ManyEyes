@@ -12,6 +12,7 @@ mod quality;
 mod readiness;
 mod repo;
 mod report;
+mod retrieval;
 mod review;
 mod session;
 mod source;
@@ -91,11 +92,11 @@ struct Audit {
         help = "Close without a specialist, as <family>=inapplicable or <family>=budget, repeatable"
     )]
     omit: Vec<String>,
-    #[arg(long,requires="resume",conflicts_with_all=["search","excerpt","host","record","setup","select"],help="Load one specialist guide during a standard audit")]
+    #[arg(long,requires="resume",conflicts_with_all=["search","excerpt","files","related","host","record","setup","select"],help="Load one specialist guide during a standard audit")]
     guide: Option<String>,
     #[arg(long, requires = "harness")]
     second_look: bool,
-    #[arg(long,requires="resume",conflicts_with_all=["host","search","excerpt","setup","select"],help="Record the investigator's challenged findings as JSON")]
+    #[arg(long,requires="resume",conflicts_with_all=["host","search","excerpt","files","related","setup","select"],help="Record the investigator's challenged findings as JSON")]
     record: Option<String>,
     #[arg(long, value_parser=clap::value_parser!(u64).range(1..=86400),default_value_t=180)]
     max_seconds: u64,
@@ -108,12 +109,12 @@ struct Audit {
         help = "Explicitly authorized external Markdown exception, repeatable"
     )]
     exception: Vec<PathBuf>,
-    #[arg(long, help="Resolve graph consent in this trusted terminal before investigation", conflicts_with_all=["setup","select","search","excerpt"])]
+    #[arg(long, help="Resolve graph consent in this trusted terminal before investigation", conflicts_with_all=["setup","select","search","excerpt","files","related"])]
     host: bool,
     #[arg(long, value_enum, requires = "host")]
     harness: Option<host::Harness>,
     #[command(flatten)]
-    source: source::Request,
+    source: retrieval::Request,
     #[arg(long)]
     repo: PathBuf,
     #[arg(long, value_enum, default_value = "standard")]
@@ -389,7 +390,7 @@ fn audit(options: Audit) -> Result<()> {
             return Ok(());
         }
         emit_guide(&output, &family, &format!("knowledge-{family}.json"))?;
-        println!("\n{}", session.open_notice(source_requests(&output)?));
+        println!("\n{}", session.open_notice(retrieval::requests(&output)?));
         return Ok(());
     }
     if let Some(raw) = record {
@@ -398,6 +399,7 @@ fn audit(options: Audit) -> Result<()> {
         }
         let mut incoming: Vec<Value> =
             serde_json::from_str(&raw).context("Expected a JSON claim array")?;
+        retrieval::resolve_citations(&output, &mut incoming)?;
         if session.record.is_some() {
             bail!("Findings already recorded. Resume to inspect them or start a new audit.")
         }
@@ -447,15 +449,15 @@ fn audit(options: Audit) -> Result<()> {
                 digest: repo::hash(&serde_json::to_vec(&data)?),
             });
             session.save(&output)?;
-            println!("Specialist contribution saved.\n{}", checked.report);
-            println!("{}", session.open_notice(source_requests(&output)?));
+            println!("{}", review::receipt(&checked.data, &data));
+            println!("{}", session.open_notice(retrieval::requests(&output)?));
             return Ok(());
         }
         let mut combined = session.stage_claims(&output)?;
         combined.extend(incoming);
         let value = serde_json::json!(combined);
         let result = review::challenged(&repo, &revision, &value, session.perspective.is_some())?;
-        session.omit(&omit, source_requests(&output)?)?;
+        session.omit(&omit, retrieval::requests(&output)?)?;
         write_json(&output.join("judgments.json"), &value)?;
         write_json(&output.join("challenge.json"), &result.data)?;
         session.record = Some(repo::hash(&serde_json::to_vec(&value)?));
@@ -477,8 +479,15 @@ fn audit(options: Audit) -> Result<()> {
                 "Source evidence unknown. Resolve the pending preflight choice before investigation."
             );
         }
-        session.admit(source_requests(&output)?)?;
-        return source.collect(&repo, &revision, settings.focus, &output);
+        return source.collect(
+            &retrieval::Access {
+                repo: &repo,
+                revision: &revision,
+                focus: settings.focus,
+                output: &output,
+            },
+            &session,
+        );
     }
     let coverage = readiness.report(&setup, host && setup.graph_offered());
     println!("{coverage}");
@@ -650,22 +659,47 @@ fn quoted(path: &Path) -> String {
 }
 
 /// Focused skills rely on this text because a harness may not let them open the audit skill.
-const READING: &str = "Read committed source with this audit, --resume <directory> and either --search '<literal>' or --excerpt <path> --line <first line>. An excerpt returns up to 80 lines and a search up to 16 matches.";
-const RECORDING: &str = "Findings are not saved yet. Investigate, look for the strongest contrary evidence, then run this audit with --resume <directory> and --record '<JSON array>' once. Each item needs id, title, status (confirmed, suspected, withdrawn, recommendation, strength or unknown), severity, confidence and effort (each low, medium or high), action, consequence, challenge (the strongest alternative and how it was resolved) and evidence (an array of objects with path, line and quote, where quote is one complete committed line). Optional fields are counterevidence (same shape), dissent (array of unresolved objections), dependsOn (earlier ids) and cause (an earlier id). Matching counterevidence or any dissent makes a claim disputed, so put resolved alternatives in challenge. Prose is a single line of at most 400 characters. Save '[]' when nothing is supported. Answer from the checked verdicts. Skip saving in a preliminary second look.";
-
-fn source_requests(output: &Path) -> Result<usize> {
-    Ok(std::fs::read_dir(output)?
-        .flatten()
-        .filter(|entry| entry.file_name().to_string_lossy().starts_with("source-"))
-        .count())
-}
+const READING: &str = "Read committed source with this audit and --resume <directory>. --files [<directory or glob>] lists files and --related <path> shows importers and mentions. Both are free. --search '<literal>' covers every eligible file, with --in <directory or glob>, --word, --ignore-case, --regex, --context <0-5> and --page <n>. --excerpt <path>:<first line> returns up to 80 lines. Repeat --search or --excerpt to combine related requests in one command. Each one counts as a source request. Only a complete search with no match supports a claim that something is absent, and only for the files it searched.";
+const RECORDING: &str = "Findings are not saved yet. Investigate, look for the strongest contrary evidence, then run this audit with --resume <directory> and --record '<JSON array>' once. Each item needs id, title, status (confirmed, suspected, withdrawn, recommendation, strength or unknown), severity, confidence and effort (each low, medium or high), action, consequence, challenge (the strongest alternative and how it was resolved) and evidence (an array of objects with path, line and source, where source is the ID printed after a search or excerpt that shows that line, or quote with one complete committed line instead). Optional fields are counterevidence (same shape), dissent (array of unresolved objections), dependsOn (earlier ids) and cause (an earlier id). Matching counterevidence or any dissent makes a claim disputed, so put resolved alternatives in challenge. Prose is a single line of at most 400 characters. Save '[]' when nothing is supported. Answer from the checked verdicts. Skip saving in a preliminary second look.";
 
 fn emit_guide(output: &Path, family: &str, file: &str) -> Result<()> {
     let (metadata, guides) = knowledge::select(family)?;
-    write_json(&output.join(file), &metadata)?;
+    let target = output.join(file);
+    let mut known = Vec::new();
+    // A second load of the same guide prints everything again, for a session that lost it.
+    if !target.exists() {
+        for entry in fs::read_dir(output)?.flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with("knowledge-") && name.ends_with(".json") {
+                let loaded = read_json(&entry.path(), LIMIT)?;
+                for item in loaded["criteria"].as_array().into_iter().flatten() {
+                    known.push((item["id"].clone(), item["version"].clone()));
+                }
+            }
+        }
+    }
+    write_json(&target, &metadata)?;
+    let mut names = Vec::new();
+    let mut text = Vec::new();
+    let criteria = metadata["criteria"].as_array().into_iter().flatten();
+    for (item, guide) in criteria.zip(guides) {
+        let name = format!(
+            "{} v{}",
+            item["id"].as_str().unwrap_or_default(),
+            item["version"]
+        );
+        if known.contains(&(item["id"].clone(), item["version"].clone())) {
+            text.push(format!("{name} was printed earlier in this audit and still applies. Repeat this command to print it again."));
+        } else {
+            text.push(guide);
+        }
+        names.push(name);
+    }
     println!(
-        "Trusted investigation guide\n{metadata}\n{}",
-        guides.join("\n\n")
+        "Trusted investigation guide for {family}. Criteria: {}.\n{}",
+        names.join(", "),
+        text.join("\n\n")
     );
     Ok(())
 }

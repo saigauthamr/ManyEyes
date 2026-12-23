@@ -60,6 +60,13 @@ fn prose(value: &str) -> bool {
     !value.trim().is_empty() && value.len() <= 400 && !value.chars().any(char::is_control)
 }
 
+/// One committed line. Tabs are ordinary source text. Other control characters are not.
+fn quotation(value: &str) -> bool {
+    !value.trim().is_empty()
+        && value.len() <= 400
+        && !value.chars().any(|c| c.is_control() && c != '\t')
+}
+
 pub(crate) fn plain(value: &str) -> String {
     value
         .chars()
@@ -79,9 +86,14 @@ fn reference(
     reference: &Reference,
     cache: &mut BTreeMap<String, Option<String>>,
 ) -> Result<Value> {
-    if !local_path(&reference.path) || reference.line == 0 || !prose(&reference.quote) {
+    if !local_path(&reference.path) || reference.line == 0 {
+        bail!("Evidence requires a relative path and a positive line number.");
+    }
+    if !quotation(&reference.quote) {
         bail!(
-            "Evidence requires a relative path, positive line number and non-empty single-line quote."
+            "The quote for {}:{} must be one non-empty committed line of at most 400 bytes. Tabs are accepted, other control characters are not.",
+            reference.path,
+            reference.line
         );
     }
     if !cache.contains_key(&reference.path) {
@@ -303,6 +315,48 @@ fn describe(lines: &mut Vec<String>, row: &Value) {
     }
 }
 
+/// Confirm only the findings just saved. The final report repeats everything once.
+pub fn receipt(checked: &Value, saved: &Value) -> String {
+    let mut lines = vec!["Specialist contribution saved. Citations match this revision.".into()];
+    let saved: Vec<_> = saved.as_array().into_iter().flatten().collect();
+    for row in checked["claims"].as_array().into_iter().flatten() {
+        if !saved.iter().any(|item| item["id"] == row["id"]) {
+            continue;
+        }
+        let field = |name: &str| row[name].as_str().unwrap_or_default();
+        let count = |name: &str| row[name].as_array().map_or(0, Vec::len);
+        let mut line = format!(
+            "- **{}** · {} · {}. P{} · {} supporting and {} contrary citations",
+            field("status"),
+            field("id"),
+            plain(field("title")),
+            row["priority"],
+            count("evidence"),
+            count("counterevidence")
+        );
+        if row["requestedStatus"] != row["status"] {
+            line.push_str(&format!(
+                ". Requested {}. {}",
+                plain(field("requestedStatus")),
+                field("rationale")
+            ));
+        }
+        lines.push(line);
+    }
+    if saved.is_empty() {
+        lines.push("No finding recorded for this specialist.".into());
+    }
+    lines.join("\n")
+}
+
+/// Name a citation in an error without repeating its text.
+fn place(item: &Value) -> String {
+    match item["path"].as_str().filter(|path| local_path(path)) {
+        Some(path) => format!("{path}:{}", item["line"].as_u64().unwrap_or_default()),
+        None => "with an unsupported path".into(),
+    }
+}
+
 /// A citation must follow the same rule as the excerpt that shows the line.
 fn hidden(repo: &Repo, revision: &str, item: &Value) -> Result<bool> {
     let path = item["path"].as_str().unwrap_or_default();
@@ -345,7 +399,10 @@ pub fn challenged(
                     || !item["quote"].is_string()
                     || hidden(repo, revision, item)?
                 {
-                    bail!("Ineligible citation. Use bounded source evidence only.")
+                    bail!(
+                        "Ineligible citation {}. Use bounded source evidence only.",
+                        place(item)
+                    )
                 }
             }
         }
@@ -356,11 +413,14 @@ pub fn challenged(
         .context("Missing findings")?
     {
         for key in ["evidence", "counterevidence"] {
-            if row[key]
+            if let Some(item) = row[key]
                 .as_array()
-                .is_some_and(|refs| refs.iter().any(|r| r["matched"] != true))
+                .and_then(|refs| refs.iter().find(|item| item["matched"] != true))
             {
-                bail!("Rejected unmatched citation. Recheck the committed line before recording.");
+                bail!(
+                    "Rejected unmatched citation {}. Recheck the committed line before recording.",
+                    place(item)
+                );
             }
         }
     }

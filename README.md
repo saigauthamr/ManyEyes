@@ -84,8 +84,8 @@ matching the component and rule may waive a mandatory standard.
 The harness explains applicability and contradictions using guidance.json
 and source citations. The CLI records provenance and excerpts. It samples
 up to eight supplied and eight committed Markdown documents, 64 KiB and
-24 eligible lines per document. Withheld lines and omissions indicate
-incomplete coverage. Changing supplied content requires a fresh assessment.
+24 eligible lines per document, starting with those named like rules or
+decisions. Withheld lines and omissions indicate incomplete coverage. Changing supplied content requires a fresh assessment.
 
 Source excerpts hide each line that contains a sensitive or instructional
 term, and the line after it. Hidden line numbers are listed. A file with a
@@ -120,11 +120,32 @@ Resume verifies the input, catalog and contribution digests before reuse.
 If an earlier version's checkpoint cannot be resumed, start a fresh audit
 and keep the prior report directory.
 
+## Search and navigate the source
+
+After preflight the investigator can look beyond the setup sample. Add these
+options to `manyeyes audit --repo PATH --resume DIRECTORY`:
+
+| Option | Result |
+| --- | --- |
+| `--files [DIRECTORY or GLOB]` | Directories first, then file names |
+| `--related FILE` | Parsed JS/TS importers, and inferred mentions in any language |
+| `--search TEXT` | Matches from every readable file. Narrow with `--in`, `--word`, `--ignore-case` or `--regex`, add `--context 0-5`, continue with `--page N` |
+| `--excerpt FILE:LINE` | Up to 80 lines |
+
+Repeat `--search` or `--excerpt` to combine requests. Each one counts against
+the twelve source requests of a standard audit. File lists do not. A search
+says whether it was complete and what it left out, such as hidden lines,
+unsupported file types and files over 1 MiB. A finding can cite the source ID
+printed with a result instead of repeating the line. Complete results stay in
+the audit directory, and `requests.jsonl` records request counts, refusals
+and sizes. See the [decision](docs/adr/0008-repository-wide-retrieval.md).
+
 ## Trace component boundaries
 
 After preflight, standard and architecture audits save a source sample in
 `components.json`. The built-in parser checks direct relative imports and
-re-exports in up to 32 JS/TS files (256 KiB total, 48 edges). Ambiguous
+re-exports in every readable JS/TS file, up to 32 MiB. A large project is
+summarized by directory and the file keeps every edge. Ambiguous
 destinations remain unresolved. The sample can support a bounded trace
 when graph collection is declined. The harness checks the entry point,
 responsibilities, permitted cycles, intent and change impact. A sampled
