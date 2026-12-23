@@ -122,7 +122,13 @@ and keep the prior report directory.
 
 ## Search and navigate the source
 
-After preflight the investigator can look beyond the setup sample. Add these
+Setup prints a short project map: components with file counts, likely entry
+points, test directories, workflows, the main directories and what cannot be
+read. It names paths only and does not choose source for the investigator. Test
+lines without a detected lead stay in `quality.json`. See the
+[decision](docs/adr/0009-project-map.md).
+
+After preflight the investigator can look anywhere in the readable scope. Add these
 options to `manyeyes audit --repo PATH --resume DIRECTORY`:
 
 | Option | Result |

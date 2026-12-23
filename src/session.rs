@@ -165,7 +165,7 @@ impl Session {
                         include_str!("checks.rs"),
                         include_str!("source.rs"),
                         include_str!("retrieval.rs"),
-                        include_str!("behavior.rs"),
+                        include_str!("map.rs"),
                         include_str!("components.rs"),
                         include_str!("quality.rs"),
                         include_str!("policy.rs"),
@@ -474,12 +474,8 @@ impl Session {
         if matches!(self.settings.focus, Focus::Standard | Focus::Architecture) {
             plan.push("components.json");
         }
-        if matches!(
-            self.settings.focus,
-            Focus::Standard | Focus::Maintainability
-        ) {
-            plan.push("behavior.json");
-        }
+        // Last, so it is printed next to the instructions for using it.
+        plan.push("map.json");
         plan
     }
 
@@ -498,7 +494,7 @@ impl Session {
                     "guidance.json" => crate::policy::render(&data),
                     "quality.json" => crate::quality::render(&data),
                     "components.json" => crate::components::render(&data),
-                    _ => crate::behavior::render(&data),
+                    _ => crate::map::render(&data),
                 };
                 println!("Reused verified {name} (untrusted data).\n{text}");
                 continue;
@@ -517,7 +513,7 @@ impl Session {
                 )?,
                 "quality.json" => crate::quality::collect(repo, &self.revision, directory)?,
                 "components.json" => crate::components::map(repo, &self.revision, directory)?,
-                "behavior.json" => crate::behavior::collect(repo, &self.revision, directory)?,
+                "map.json" => crate::map::collect(repo, &self.revision, directory)?,
                 _ => bail!("Unknown investigation"),
             }
             crate::process::check()?;

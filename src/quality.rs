@@ -227,6 +227,7 @@ pub fn render(data: &Value) -> String {
         data["omitted"]
     );
     let mut files: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();
+    let mut unexplained: BTreeMap<&str, usize> = BTreeMap::new();
     for item in data["evidence"].as_array().into_iter().flatten() {
         let path = item["path"].as_str().unwrap_or_default();
         if let Some(chain) = item["testChain"].as_array() {
@@ -247,12 +248,22 @@ pub fn render(data: &Value) -> String {
                 .filter(|key| !key.is_empty())
                 .unwrap_or("manifest root");
             let _ = writeln!(out, "{path} node engine {engine}, declared by {owner}");
-        } else {
+        } else if item["lead"].is_string() || path.starts_with(".github/workflows/") {
             files.entry(path).or_default().push(item);
+        } else {
+            *unexplained.entry(path).or_default() += 1;
         }
     }
     for (path, rows) in files {
         source::listing(&mut out, path, &rows);
+    }
+    if !unexplained.is_empty() {
+        let _ = writeln!(
+            out,
+            "{} more test lines in {} files are saved in quality.json without a lead. Choose the tests to read from the behavior you are checking, with --search or --related.",
+            unexplained.values().sum::<usize>(),
+            unexplained.len()
+        );
     }
     out
 }

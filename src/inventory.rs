@@ -14,7 +14,6 @@ pub struct Inventory {
     pub workspace: bool,
     manifests: Vec<String>,
     controls: Vec<String>,
-    examples: Vec<String>,
     excluded: BTreeSet<String>,
     omitted: usize,
 }
@@ -97,15 +96,7 @@ impl Inventory {
                 }
                 _ if path.contains(".test.") || path.contains(".spec.") => "Test candidate",
                 _ => {
-                    if result.examples.len() < 12
-                        && !name.starts_with('.')
-                        && !name.ends_with(".pem")
-                        && !name.ends_with(".key")
-                    {
-                        result.examples.push(path.into());
-                    } else {
-                        result.omitted += 1;
-                    }
+                    result.omitted += 1;
                     continue;
                 }
             };
@@ -140,13 +131,6 @@ impl Inventory {
         }
         if self.manifests.is_empty() {
             out.push_str("Unsupported or unidentified stack. No Cargo or npm manifest detected. Supply build context for a source review.\n");
-        }
-        if !self.examples.is_empty() {
-            let _ = writeln!(
-                out,
-                "Other committed paths (sample): {}",
-                self.examples.join(", ")
-            );
         }
         for name in &self.excluded {
             let _ = writeln!(

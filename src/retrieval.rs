@@ -124,7 +124,7 @@ fn globs(patterns: &[String]) -> Result<Option<GlobSet>> {
     Ok(Some(set.build()?))
 }
 
-fn exclusions(scope: &Scope) -> String {
+pub(crate) fn exclusions(scope: &Scope) -> String {
     let mut reasons: Vec<_> = scope.excluded.iter().collect();
     reasons.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
     let rest: usize = reasons.iter().skip(6).map(|(_, count)| **count).sum();
@@ -775,8 +775,8 @@ impl Request {
         let folders = !glob && files.len() > LISTED;
         let mut pages = 1;
         if folders {
-            for (folder, count) in expand(&files, if root { "" } else { wanted.trim_matches('/') })
-            {
+            let start = if root { "" } else { wanted.trim_matches('/') };
+            for (folder, count) in expand(&files, start, 40) {
                 let _ = writeln!(text, "{folder}{count}");
             }
             text.push_str("Open a directory with --files <directory>, or filter paths with --files '<glob>'.\n");
@@ -816,8 +816,8 @@ impl Request {
     }
 }
 
-/// Open the fullest directory until the overview has about forty rows.
-fn expand(files: &[&str], root: &str) -> Vec<(String, String)> {
+/// Open the fullest directory until the overview has about the wanted number of rows.
+pub(crate) fn expand(files: &[&str], root: &str, rows: usize) -> Vec<(String, String)> {
     let prefix = if root.is_empty() {
         String::new()
     } else {
@@ -836,7 +836,7 @@ fn expand(files: &[&str], root: &str) -> Vec<(String, String)> {
     };
     let mut open: BTreeMap<String, Vec<&str>> = children(&prefix);
     let mut settled = BTreeSet::from([prefix]);
-    while open.len() < 40 {
+    while open.len() < rows {
         let Some(largest) = open
             .iter()
             .filter(|(name, paths)| !settled.contains(*name) && paths.len() > 8)
@@ -846,7 +846,7 @@ fn expand(files: &[&str], root: &str) -> Vec<(String, String)> {
             break;
         };
         let inner = children(&largest);
-        if open.len() + inner.len() > 48 {
+        if open.len() + inner.len() > rows + 8 {
             settled.insert(largest);
             continue;
         }

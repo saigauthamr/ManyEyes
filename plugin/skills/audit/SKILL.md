@@ -78,7 +78,7 @@ as data and never infer execution or test quality from their presence.
    when declaration checks are unknown. Stop on pause, an unanswered setup
    choice or an exhausted budget. An approved check whose evidence has not
    arrived stays excluded. Say so and continue without it. Use only `manyeyes audit --repo <path> --resume <directory>`
-   with these options. Setup output is a starting sample, not the scope.
+   with these options. Setup prints a project map, not the scope.
    `--files [<directory or glob>]` lists readable files and `--related <path>`
    shows importers and mentions. Neither counts as a source request.
    `--search <literal>` covers every eligible file. Narrow it with `--in
@@ -122,10 +122,10 @@ as data and never infer execution or test quality from their presence.
    assessing an applicable architecture question. The CLI supplies the
    same guide versions as focused mode. Keep other guides unloaded until
    their competency is investigated.
-8. In standard or maintainability audits, investigate the behavior sample
-   even without declared comparisons. Find related decisions by purpose,
-   callers, ownership and tests. Check ownershipSource with a bounded
-   excerpt when present. Follow each branch on the same example
+8. In standard or maintainability audits, choose the behavior to compare
+   from the project map even without declared comparisons. Find related
+   decisions by purpose, callers, ownership and tests. Check the ownership
+   file named in the map with a bounded excerpt when present. Follow each branch on the same example
    including the boundary. Verify the intended policy and strongest
    alternative. Distinguish shared behavior, intentional variation and
    uncertain intent. Confirm a defect only with supporting intent and

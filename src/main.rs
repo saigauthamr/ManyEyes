@@ -1,4 +1,3 @@
-mod behavior;
 mod checks;
 mod components;
 mod delivery;
@@ -6,6 +5,7 @@ mod evidence;
 mod host;
 mod inventory;
 mod knowledge;
+mod map;
 mod policy;
 mod process;
 mod quality;

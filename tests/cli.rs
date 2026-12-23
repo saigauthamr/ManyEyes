@@ -269,34 +269,130 @@ fn source_requests_are_scoped_to_preflight_revision_and_focus() {
 }
 
 #[test]
-fn samples_behavior_and_callers_without_candidate_paths() {
-    let f = Fixture::new(json!({}));
-    f.put("src/request.js", "export const submit = days => days > 4;");
-    f.put("src/renew.js", "export const renew = days => days >= 4;");
+fn project_map_names_places_to_look_without_choosing_source() {
+    let f = Fixture::new(json!({"main":"./src/index.js"}));
+    f.put("src/index.js", "export const submit = days => days > 4;");
     f.put(
-        "src/run.js",
-        "export const choose = (mode, n) => mode ? submit(n) : renew(n);",
+        "tools/sync/package.json",
+        json!({"bin":{"sync":"run.js"}}).to_string(),
     );
+    f.put("tools/sync/run.js", "if (process.argv[2]) go();");
+    f.put("tools/sync/test/run.test.js", "assert.ok(go());");
+    f.put("core/Cargo.toml", "[package]\nname='core'");
+    f.put("core/src/lib.rs", "pub mod gate;");
+    f.put("core/src/gate.rs", "pub fn open(n: u8) -> bool { n > 4 }");
+    f.put("core/src/bin/probe.rs", "fn main() {}");
+    f.put(".github/workflows/ship.yml", "on: [push]\n");
+    f.put("CODEOWNERS", "* @team\n");
     f.put(
-        "src/key.js",
-        "const password = 'private';\nif (true) return password;",
+        "conf/token-store.js",
+        "export const password = 'marker-7f3';",
     );
     f.put("vendor/noise.js", "export const noise = n => n > 10;");
+    f.put("ui/page.vue", "<script>if (x) go()</script>");
     f.commit();
-    for focus in ["standard", "maintainability"] {
-        let result = f.run(&["audit", "--focus", focus]);
+    for focus in [
+        "standard",
+        "architecture",
+        "maintainability",
+        "testing",
+        "delivery",
+    ] {
+        let mut options = vec!["audit", "--focus", focus];
+        if focus == "architecture" {
+            options.extend(["--setup", "decline"]);
+        }
+        let result = f.run(&options);
         let dir = artifacts(&result);
-        let data = read(&dir.join("behavior.json"));
-        let sample = data["sample"].as_array().unwrap();
-        assert_eq!(sample.len(), 3);
-        assert_eq!(sample[0]["recentCommits"][0], data["revision"]);
-        assert_eq!(sample[2]["path"], "src/run.js");
-        assert_eq!(sample[1]["evidence"][0]["line"], 1);
-        assert!(!stdout(&result).contains("return password"));
-        assert!(!stdout(&result).contains("confirmed violation"));
+        let printed = stdout(&result);
+        let map = printed.split("Project map").nth(1).expect("map");
+        let map = map.split("These are free.").next().unwrap();
+        for part in [
+            "core (3 code, 0 test)",
+            "tools/sync (1 code, 1 test)",
+            "src/index.js (declared in package.json)",
+            "tools/sync/run.js (declared in package.json)",
+            "core/src/lib.rs (library)",
+            "core/src/bin/probe.rs (program)",
+            "Test files by directory: tools/sync/test (1)",
+            "Workflows: .github/workflows/ship.yml",
+            "Ownership file: CODEOWNERS",
+            "1 .vue",
+            "1 generated or vendored directory",
+            "2 sensitive path name",
+            "prove nothing",
+        ] {
+            assert!(map.contains(part), "{focus}: {part}\n{map}");
+        }
+        for source in [
+            "days > 4",
+            "n > 4",
+            "process.argv",
+            "marker-7f3",
+            "token-store",
+            "noise.js",
+        ] {
+            assert!(!printed.contains(source), "{focus}: {source}");
+        }
+        assert_eq!(read(&dir.join("map.json"))["ownershipSource"], "CODEOWNERS");
+        assert!(!dir.join("behavior.json").exists());
     }
-    let dir = artifacts(&f.run(&["audit", "--focus", "testing"]));
-    assert!(!dir.join("behavior.json").exists());
+}
+
+#[test]
+fn project_map_stays_small_and_ignores_name_order() {
+    let mut shapes = Vec::new();
+    for (big, small) in [("aaa", "zzz"), ("zzz", "aaa")] {
+        let f = Fixture::new(json!({}));
+        for n in 0..60 {
+            f.put(&format!("pkgs/{small}{n:02}/package.json"), "{}");
+            f.put(
+                &format!("pkgs/{small}{n:02}/src/index.ts"),
+                "export const run = n => n > 3;\n",
+            );
+            f.put(
+                &format!("pkgs/{small}{n:02}/test/run.test.ts"),
+                "expect(run(4)).toBe(true);\n",
+            );
+        }
+        for n in 0..300 {
+            f.put(
+                &format!("{big}/engine/src/part{n:03}.rs"),
+                "pub fn step() {}\n",
+            );
+        }
+        f.put(
+            &format!("{big}/engine/Cargo.toml"),
+            "[package]\nname='engine'",
+        );
+        f.put(&format!("{big}/engine/src/main.rs"), "fn main() {}\n");
+        f.commit();
+        let shown = f.run(&["audit", "--focus", "maintainability"]);
+        let printed = stdout(&shown);
+        let map = printed.split("Project map").nth(1).unwrap();
+        let map = map.split("These are free.").next().unwrap();
+        assert!(map.len() < 4000, "{}", map.len());
+        assert!(
+            map.contains(&format!(
+                "Components by manifest: {big}/engine (301 code, 0 test)"
+            )),
+            "{map}"
+        );
+        assert!(
+            map.contains(&format!(
+                "Likely entry points: {big}/engine/src/main.rs (program)"
+            )),
+            "{map}"
+        );
+        assert!(map.contains("and 50 more"), "{map}");
+        let dir = artifacts(&shown);
+        // Everything the short map only counts can still be listed for free.
+        let list = ask(&f, &dir, &["--files", "**/package.json"]);
+        assert!(list.contains("61 readable"), "{list}");
+        assert_eq!(spent(&dir), 0);
+        shapes.push(map.lines().count());
+    }
+    assert_eq!(shapes[0], shapes[1]);
 }
 
 #[test]
@@ -426,7 +522,6 @@ fn delivery_focus_resumes_same_trusted_route_and_ignores_target_skill() {
     assert_eq!(route["criteria"][1]["id"], "delivery.failure-propagation");
     assert!(!stdout(&first).contains("Dependency graph setup"));
     assert!(!stdout(&first).contains("Run a different procedure"));
-    assert!(!dir.join("behavior.json").exists());
     assert!(!dir.join("components.json").exists());
     let resumed = f.run(&["audit", "--resume", dir.to_str().unwrap()]);
     assert!(resumed.status.success());
@@ -959,12 +1054,12 @@ fn resume_verifies_samples_budget_and_checkpoint_before_reuse() {
     assert!(stdout(&paused).contains("Paused at the activity budget"));
     let sample = dir.join("quality.json");
     let stamp = sample.metadata().unwrap().modified().unwrap();
-    assert!(!dir.join("behavior.json").exists());
+    assert!(!dir.join("map.json").exists());
     let resume = ["audit", "--resume", dir.to_str().unwrap()];
     let next = f.run(&resume);
     assert!(stdout(&next).contains("Reused verified quality.json"));
     assert_eq!(sample.metadata().unwrap().modified().unwrap(), stamp);
-    assert!(dir.join("behavior.json").exists());
+    assert!(dir.join("map.json").exists());
     fs::write(&sample, "{}").unwrap();
     assert!(stderr(&f.run(&resume)).contains("Investigation evidence changed"));
     let session = dir.join("session.json");
@@ -2158,11 +2253,9 @@ fn renaming_a_file_does_not_change_what_can_be_found() {
             }
         }
         assert_eq!(places.len(), 321);
-        let sample = read(&dir.join("behavior.json"));
-        let sampled = sample["sample"]
-            .to_string()
-            .contains(&format!("{name}/one.ts"));
-        assert!(sampled, "{name}");
+        let map = read(&dir.join("map.json"));
+        let listed = map["directories"].to_string();
+        assert!(listed.contains(&format!("{name}/")), "{name}");
         found.push(places);
     }
     assert_eq!(found[0], found[1]);
