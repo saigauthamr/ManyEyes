@@ -6,9 +6,10 @@ The [traceability matrix](TRACEABILITY.md) records current status, evidence and 
 2. **Recovery baseline, R01–R04.** Reproduce the failed self-audit. Move from a repository path to an intelligible, bounded plan and source investigation on unfamiliar targets. Detect tool gaps early.
 3. **Engineering investigations, R05–R11.** Complete consent and graph collection, interpret existing standards, investigate the four competencies, challenge conclusions and preserve budget and progress. Deliver each through the established audit entry point.
 4. **Decision report and [specialist milestone](SPECIALISTS.md), R12 and K01–K09.** Establish reusable engineering knowledge, independently invocable procedures and selective loading. Demonstrate their effect on actual findings before R13.
-5. **Product acceptance, R13.** Independently verify the complete journey in both reference harnesses. Review every story before closing #1.
-6. **Growth after acceptance.** Measure value from specialist coordination, expand stacks and add comparison across revisions. Qualify Antigravity, OpenCode, Pi and DeepSeek Harness individually. Defer native Cursor and GitHub Copilot until test access exists.
-7. **Broader workflows.** Extend to designs and requirements, maturity rubrics, policy and operational readiness, modernization and economic decisions, continuous assessment and supervised remediation. Introduce dashboards, registries or hosted execution only for demonstrated needs.
+5. **Retrieval recovery, S01–S05.** The first holdout failed mainly because agents never received the evidence. Repair search, navigation and context use, then measure the effect on the two used holdouts before anything structural. See the [recovery report](../evals/audit-baseline/retrieval-recovery.md).
+6. **Product acceptance, R13.** Requires new unseen repositories. Independently verify the complete journey in both reference harnesses. Review every story before closing #1.
+7. **Growth after acceptance.** Measure value from specialist coordination, expand stacks and add comparison across revisions. Qualify Antigravity, OpenCode, Pi and DeepSeek Harness individually. Defer native Cursor and GitHub Copilot until test access exists.
+8. **Broader workflows.** Extend to designs and requirements, maturity rubrics, policy and operational readiness, modernization and economic decisions, continuous assessment and supervised remediation. Introduce dashboards, registries or hosted execution only for demonstrated needs.
 
 ## Economical execution
 

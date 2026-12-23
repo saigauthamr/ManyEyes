@@ -8,6 +8,10 @@ under the [release decision](../../docs/ACCEPTANCE-CRITERIA.md#release-decision)
 The implementer wrote it. Do not change the product, skills or this method
 until the result is published.
 
+**Update after the result:** cweijan/vscode-database-client and
+obi1kenobi/trustfall are now development subjects. Exclude both from any later
+release evaluation, which needs newly drawn repositories and keys.
+
 ## Roles
 
 | Role | Who | Must not |
