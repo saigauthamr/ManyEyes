@@ -132,8 +132,12 @@ options to `manyeyes audit --repo PATH --resume DIRECTORY`:
 | `--search TEXT` | Matches from every readable file. Narrow with `--in`, `--word`, `--ignore-case` or `--regex`, add `--context 0-5`, continue with `--page N` |
 | `--excerpt FILE:LINE` | Up to 80 lines |
 
-Repeat `--search` or `--excerpt` to combine requests. Each one counts against
-the twelve source requests of a standard audit. File lists do not. A search
+Repeat or mix these options to send up to eight requests in one command. Each
+distinct search or excerpt counts once against the twelve source requests of a
+standard audit. File lists and related files do not. The whole command is
+checked first, so an invalid part or a spent allowance reads and counts
+nothing. `--guide` and `--record` change the audit and need their own command.
+A search
 says whether it was complete and what it left out, such as hidden lines,
 unsupported file types and files over 1 MiB. A finding can cite the source ID
 printed with a result instead of repeating the line. Complete results stay in

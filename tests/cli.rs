@@ -2316,6 +2316,220 @@ fn files_can_be_discovered_without_knowing_their_paths() {
     assert_eq!(charged, 1);
 }
 
+/// Charged requests saved so far.
+fn spent(dir: &Path) -> usize {
+    fs::read_dir(dir)
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with("source-"))
+        .count()
+}
+fn requests_log(dir: &Path) -> Vec<Value> {
+    fs::read_to_string(dir.join("requests.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+#[test]
+fn one_command_mixes_searches_reads_and_file_lists() {
+    let f = Fixture::new(json!({}));
+    f.put(
+        "app/route.ts",
+        "import { hold } from '../rules/hold';\nexport const post = n => hold(n);\n",
+    );
+    f.put(
+        "rules/hold.ts",
+        "export const hold = n => Math.min(n, 7);\n",
+    );
+    f.commit();
+    let dir = artifacts(&f.run(&["audit"]));
+    let text = ask(
+        &f,
+        &dir,
+        &[
+            "--search",
+            "hold(",
+            "--excerpt",
+            "rules/hold.ts",
+            "--files",
+            "app",
+            "--files",
+            "rules",
+            "--related",
+            "rules/hold.ts",
+        ],
+    );
+    let order: Vec<_> = [
+        "Files in app",
+        "Files in rules",
+        "Related to rules/hold.ts",
+        "Search \"hold(\"",
+        "rules/hold.ts · lines 1–1",
+    ]
+    .iter()
+    .map(|part| text.find(part).unwrap_or_else(|| panic!("{part}\n{text}")))
+    .collect();
+    assert!(order.is_sorted(), "{text}");
+    assert_eq!(text.matches("untrusted data").count(), 2);
+    assert_eq!(spent(&dir), 2);
+    let last = requests_log(&dir).pop().unwrap();
+    assert_eq!(
+        (&last["kind"], &last["charged"]),
+        (&json!("mixed"), &json!(2))
+    );
+    assert_eq!(
+        last["asked"],
+        json!({"search":1,"excerpt":1,"files":2,"related":1})
+    );
+    // The same read written twice, or in two forms, is one read.
+    ask(
+        &f,
+        &dir,
+        &[
+            "--excerpt",
+            "app/route.ts",
+            "--excerpt",
+            "app/route.ts:1",
+            "--excerpt",
+            "app/route.ts",
+        ],
+    );
+    assert_eq!(spent(&dir), 3);
+    assert_eq!(requests_log(&dir).pop().unwrap()["charged"], 1);
+}
+
+#[test]
+fn a_refused_batch_reads_nothing_and_says_how_to_recover() {
+    let f = Fixture::new(json!({}));
+    for n in 0..9 {
+        f.put(
+            &format!("src/f{n}.ts"),
+            format!("export const v{n} = {n};\n"),
+        );
+    }
+    f.commit();
+    let dir = artifacts(&f.run(&["audit"]));
+    let session = fs::read(dir.join("session.json")).unwrap();
+    let listing = || {
+        fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name() != "requests.jsonl")
+            .count()
+    };
+    let before = listing();
+    for (options, reason) in [
+        (
+            &["--excerpt", "src/f1.ts", "--search", "(", "--regex"][..],
+            "Unsupported or oversized pattern",
+        ),
+        (
+            &["--excerpt", "src/f1.ts", "--search", "v1", "--in", "[z"],
+            "Invalid glob",
+        ),
+        (&["--excerpt", "src/f1.ts", "--files", "[z"], "Invalid glob"),
+        (
+            &["--excerpt", "src/f1.ts", "--related", "src/none.ts"],
+            "--files '<glob>'",
+        ),
+        (
+            &["--excerpt", "src/f1.ts", "--excerpt", "src/f2.ts:0"],
+            "positive line",
+        ),
+        (
+            &["--search", "v1", "--files", "--page", "2"],
+            "--page continues one",
+        ),
+        (
+            &["--files", "--in", "src"],
+            "narrow a file list with --files <directory or glob>",
+        ),
+        (&["--excerpt", "src/f1.ts", "--word"], "apply to --search"),
+        (&["--in", "src"], "Add a --search"),
+        (
+            &["--guide", "testing", "--search", "v1"],
+            "Send the source requests first",
+        ),
+        (
+            &[
+                "--record",
+                "[]",
+                "--stage",
+                "testing",
+                "--excerpt",
+                "src/f1.ts",
+            ],
+            "Send the source requests first",
+        ),
+        (&["--setup", "decline", "--files"], "in their own command"),
+        (
+            &[
+                "--files",
+                "a",
+                "--files",
+                "b",
+                "--files",
+                "c",
+                "--files",
+                "d",
+                "--files",
+                "e",
+                "--files",
+                "f",
+                "--related",
+                "src/f1.ts",
+                "--search",
+                "v1",
+                "--search",
+                "v2",
+            ],
+            "at most 8 requests",
+        ),
+    ] {
+        let result = attempt(&f, &dir, options);
+        assert!(!result.status.success(), "{options:?}");
+        assert!(
+            stderr(&result).contains(reason),
+            "{options:?}: {}",
+            stderr(&result)
+        );
+        assert!(stderr(&result).contains("Nothing was read"), "{options:?}");
+        assert!(stdout(&result).is_empty(), "{options:?}");
+        assert_eq!(listing(), before, "{options:?}");
+    }
+    assert_eq!(fs::read(dir.join("session.json")).unwrap(), session);
+    assert!(
+        requests_log(&dir)
+            .iter()
+            .all(|entry| entry["refused"] == true && entry["charged"] == 0)
+    );
+    // Free lists still work once the paid allowance for this stage is gone.
+    ask(
+        &f,
+        &dir,
+        &[
+            "--search",
+            "v1",
+            "--search",
+            "v2",
+            "--search",
+            "v3",
+            "--excerpt",
+            "src/f1.ts",
+            "--excerpt",
+            "src/f2.ts",
+            "--excerpt",
+            "src/f3.ts",
+        ],
+    );
+    let denied = attempt(&f, &dir, &["--files", "src", "--excerpt", "src/f4.ts"]);
+    assert!(stderr(&denied).contains("reserved") && stdout(&denied).is_empty());
+    assert!(ask(&f, &dir, &["--files", "src"]).contains("f4.ts"));
+    assert_eq!(spent(&dir), 6);
+}
+
 #[test]
 fn combined_requests_each_count_against_the_allowance() {
     let f = Fixture::new(json!({}));

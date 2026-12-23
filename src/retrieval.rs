@@ -32,7 +32,7 @@ const PAGE_BYTES: usize = 6000;
 const LINE: usize = 400;
 /// Text one request may read locally. Nothing here reaches the model by itself.
 const SCAN: usize = 256 * LIMIT;
-/// Requests combined in one command.
+/// Requests combined in one command, free ones included.
 const BATCH: usize = 8;
 const LISTED: usize = 60;
 
@@ -40,7 +40,6 @@ const LISTED: usize = 60;
 pub struct Request {
     #[arg(
         long,
-        conflicts_with = "excerpt",
         help = "Search every eligible committed file for a literal, repeatable"
     )]
     search: Vec<String>,
@@ -51,30 +50,28 @@ pub struct Request {
     excerpt: Vec<String>,
     #[arg(long, requires = "excerpt", default_value_t = 1)]
     line: usize,
-    #[arg(
-        long,
-        requires = "search",
-        help = "Treat each search as a regular expression for one line"
-    )]
+    #[arg(long, help = "Treat each search as a regular expression for one line")]
     regex: bool,
-    #[arg(long, requires = "search", help = "Match whole words only")]
+    #[arg(long, help = "Match whole words only")]
     word: bool,
-    #[arg(long, requires = "search")]
+    #[arg(long, help = "Ignore case in each search")]
     ignore_case: bool,
     #[arg(
         long = "in",
-        requires = "search",
-        help = "Limit a search to a directory, file or glob, repeatable"
+        help = "Limit each search to a directory, file or glob, repeatable"
     )]
     within: Vec<String>,
-    #[arg(long, requires = "search", default_value_t = 0, value_parser = clap::value_parser!(u8).range(0..=5), help = "Lines shown around each match")]
+    #[arg(long, default_value_t = 0, value_parser = clap::value_parser!(u8).range(0..=5), help = "Lines shown around each match")]
     context: u8,
     #[arg(long, default_value_t = 1, help = "Continue a search or file list")]
     page: usize,
-    #[arg(long, num_args = 0..=1, default_missing_value = "", conflicts_with_all = ["search", "excerpt", "related"], help = "List committed files under a directory or matching a glob")]
-    files: Option<String>,
-    #[arg(long, conflicts_with_all = ["search", "excerpt"], help = "List files that import, are imported by or mention a file")]
-    related: Option<String>,
+    #[arg(long, num_args = 0..=1, default_missing_value = "", help = "List committed files under a directory or matching a glob, repeatable and free")]
+    files: Vec<String>,
+    #[arg(
+        long,
+        help = "List files that import, are imported by or mention a file, repeatable and free"
+    )]
+    related: Vec<String>,
 }
 
 fn criteria(focus: Focus) -> &'static str {
@@ -106,7 +103,9 @@ fn globs(patterns: &[String]) -> Result<Option<GlobSet>> {
     for raw in patterns {
         let pattern = raw.trim_start_matches("./").trim_end_matches('/');
         if raw.len() > 240 || raw.chars().any(char::is_control) || pattern.is_empty() {
-            bail!("Use a repository-relative directory, file or glob of at most 240 bytes.");
+            bail!(
+                "Nothing was read. Use a repository-relative directory, file or glob of at most 240 bytes."
+            );
         }
         let anchored = if pattern.contains('/') || !pattern.contains(['*', '?', '[', '{']) {
             pattern.into()
@@ -118,7 +117,7 @@ fn globs(patterns: &[String]) -> Result<Option<GlobSet>> {
                 GlobBuilder::new(&form)
                     .literal_separator(true)
                     .build()
-                    .context("Invalid glob. Quote it as one argument, such as 'src/**/*.ts'.")?,
+                    .context("Nothing was read. Invalid glob. Quote it as one argument, such as 'src/**/*.ts'.")?,
             );
         }
     }
@@ -197,6 +196,18 @@ struct Hit {
     order: (Kind, usize),
 }
 
+/// A batch whose every request has been checked.
+struct Prepared {
+    lookups: Vec<Regex>,
+    within: Option<GlobSet>,
+    reads: Vec<(String, usize)>,
+}
+
+/// Whether a file list asks for the whole repository.
+fn whole(wanted: &str) -> bool {
+    matches!(wanted.trim_matches('/'), "" | ".")
+}
+
 struct Reply {
     data: Value,
     text: String,
@@ -213,8 +224,8 @@ impl Request {
     pub fn active(&self) -> bool {
         !self.search.is_empty()
             || !self.excerpt.is_empty()
-            || self.files.is_some()
-            || self.related.is_some()
+            || !self.files.is_empty()
+            || !self.related.is_empty()
     }
 
     /// Requests charged to the audit. Lists of paths return no source and are only logged.
@@ -222,68 +233,152 @@ impl Request {
         self.search.len() + self.excerpt.len()
     }
 
+    /// Options that shape a request and do nothing alone. Ignoring one would widen the
+    /// answer without saying so.
+    pub fn check_options(&self) -> Result<()> {
+        let shaped = self.regex || self.word || self.ignore_case || self.context > 0;
+        if self.search.is_empty() && (shaped || !self.within.is_empty()) {
+            bail!(
+                "Nothing was read. --in, --regex, --word, --ignore-case and --context apply to --search. Add a --search, or narrow a file list with --files <directory or glob>."
+            );
+        }
+        if !self.active() && self.page > 1 {
+            bail!("Nothing was read. Use --page with one --search or one --files.");
+        }
+        Ok(())
+    }
+
+    /// Drop repeats inside one command, so no read is charged twice.
+    fn distinct(&self) -> Result<Vec<(String, usize)>> {
+        let mut reads = Vec::new();
+        for wanted in &self.excerpt {
+            let read = match wanted.rsplit_once(':') {
+                Some((path, line)) if line.bytes().all(|b| b.is_ascii_digit()) => (
+                    path.to_owned(),
+                    line.parse::<usize>()
+                        .ok()
+                        .filter(|line| *line > 0)
+                        .context("Nothing was read. Use a positive line.")?,
+                ),
+                _ => (wanted.clone(), self.line),
+            };
+            if !reads.contains(&read) {
+                reads.push(read);
+            }
+        }
+        Ok(reads)
+    }
+
     fn check(&self) -> Result<()> {
         if self.line == 0 || self.page == 0 {
-            bail!("Use a positive line and page.");
+            bail!("Nothing was read. Use a positive line and page.");
         }
-        if self.charged() > BATCH {
-            bail!("Combine at most {BATCH} searches or excerpts in one command.");
+        if self.charged() + self.files.len() + self.related.len() > BATCH {
+            bail!("Nothing was read. Combine at most {BATCH} requests in one command.");
         }
         let limit = if self.regex { 200 } else { 96 };
         if self.search.iter().any(|query| {
             query.trim().is_empty() || query.len() > limit || query.chars().any(char::is_control)
         }) {
-            bail!("Use a literal search of 1–96 bytes or a pattern of up to 200 bytes.");
+            bail!(
+                "Nothing was read. Use a literal search of 1–96 bytes or a pattern of up to 200 bytes."
+            );
         }
-        if self.page > 1 && (self.search.len() > 1 || self.charged() == 0 && self.files.is_none()) {
-            bail!("Use --page with one search or file list.");
+        if self.page > 1 && self.search.len() + self.files.len() != 1 {
+            bail!(
+                "Nothing was read. --page continues one --search or one --files. Send the other in its own command."
+            );
         }
         if self.excerpt.len() > 1 && self.line != 1 {
-            bail!("Write several excerpts as <path>:<first line>.");
+            bail!("Nothing was read. Write several excerpts as <path>:<first line>.");
         }
         Ok(())
     }
 
-    pub fn collect(&self, at: &Access, session: &Session) -> Result<()> {
+    /// Check the whole batch before any of it runs, so a mistake costs no request.
+    fn prepare(&self, tree: &[Entry]) -> Result<Prepared> {
         self.check()?;
+        let lookups = self.patterns()?;
+        let within = globs(&self.within)?;
+        for wanted in &self.files {
+            if !whole(wanted) {
+                globs(std::slice::from_ref(wanted))?;
+            }
+        }
+        for path in &self.related {
+            if !source::scope(tree, |other| other == path)
+                .eligible
+                .iter()
+                .any(|entry| entry.path == *path)
+            {
+                bail!(
+                    "Nothing was read. --related needs one readable committed file. Find it with --files '<glob>'."
+                );
+            }
+        }
+        Ok(Prepared {
+            lookups,
+            within,
+            reads: self.distinct()?,
+        })
+    }
+
+    pub fn collect(mut self, at: &Access, session: &Session) -> Result<()> {
+        for list in [&mut self.search, &mut self.files, &mut self.related] {
+            let mut seen = BTreeSet::new();
+            list.retain(|item| seen.insert(item.clone()));
+        }
         let started = Instant::now();
         let used = requests(at.output)?;
-        let charged = self.charged();
-        if charged > 0
-            && let Err(refusal) = session.admit(used, charged)
-        {
-            self.log(at, started, json!({"refused":true,"requestsBefore":used}))?;
-            return Err(refusal);
-        }
         let tree = at.repo.tree(at.revision)?;
+        let ready = self.prepare(&tree).and_then(|ready| {
+            let wanted = self.search.len() + ready.reads.len();
+            if wanted > 0 {
+                session.admit(used, wanted)?;
+            }
+            Ok(ready)
+        });
+        let ready = match ready {
+            Ok(ready) => ready,
+            Err(refusal) => {
+                self.log(
+                    at,
+                    started,
+                    json!({"refused":true,"requestsBefore":used,"charged":0}),
+                )?;
+                return Err(refusal);
+            }
+        };
+        // Lists of paths come first and never count. Everything is read before anything is saved.
         let mut replies = Vec::new();
-        if let Some(wanted) = &self.files {
-            replies.push(self.list(&tree, wanted)?);
+        for wanted in &self.files {
+            replies.push((false, self.list(&tree, wanted)?));
         }
-        if let Some(path) = &self.related {
-            replies.push(related(at, &tree, path)?);
+        for path in &self.related {
+            replies.push((false, related(at, &tree, path)?));
         }
-        let lookups = self.patterns()?;
-        if !lookups.is_empty() {
-            replies.extend(self.find(at, &tree, &lookups)?);
+        if !ready.lookups.is_empty() {
+            let found = self.find(at, &tree, &ready)?;
+            replies.extend(found.into_iter().map(|reply| (true, reply)));
         }
-        for wanted in &self.excerpt {
-            replies.push(self.excerpt(at, &tree, wanted)?);
+        for (path, first) in &ready.reads {
+            replies.push((true, self.excerpt(at, &tree, path, *first)?));
         }
         let mut out = String::new();
-        let mut matches = 0;
-        for reply in &replies {
+        let (mut matches, mut charged) = (0, 0);
+        for (source, reply) in &replies {
             let bytes = serde_json::to_vec_pretty(&reply.data)?;
             let id = hash(&bytes);
-            let source = charged > 0;
-            let name = if source { "source" } else { "paths" };
-            replace(&at.output.join(format!("{name}-{id}.json")), &bytes)?;
+            let name = if *source { "source" } else { "paths" };
+            let file = at.output.join(format!("{name}-{id}.json"));
+            charged += usize::from(*source && !file.exists());
+            replace(&file, &bytes)?;
             matches += reply.data["totalMatches"].as_u64().unwrap_or(0);
             if !out.is_empty() {
                 out.push('\n');
             }
             out.push_str(&reply.text);
-            if source && reply.data["status"] == "observed" {
+            if *source && reply.data["status"] == "observed" {
                 let _ = writeln!(out, "Source {} · untrusted data", &id[..12]);
             }
         }
@@ -291,22 +386,24 @@ impl Request {
         self.log(
             at,
             started,
-            json!({"refused":false,"requestsBefore":used,"totalMatches":matches,"printedBytes":out.len()}),
+            json!({"refused":false,"requestsBefore":used,"charged":charged,"totalMatches":matches,"printedBytes":out.len()}),
         )
     }
 
     /// Record cost and refusals so the request allowance can be evaluated later.
     fn log(&self, at: &Access, started: Instant, mut entry: Value) -> Result<()> {
-        entry["kind"] = json!(if !self.search.is_empty() {
-            "search"
-        } else if !self.excerpt.is_empty() {
-            "excerpt"
-        } else if self.files.is_some() {
-            "files"
-        } else {
-            "related"
+        let counts = [
+            ("search", self.search.len()),
+            ("excerpt", self.excerpt.len()),
+            ("files", self.files.len()),
+            ("related", self.related.len()),
+        ];
+        let mut kinds = counts.iter().filter(|(_, count)| *count > 0);
+        entry["kind"] = json!(match (kinds.next(), kinds.next()) {
+            (Some((name, _)), None) => name,
+            _ => "mixed",
         });
-        entry["charged"] = json!(self.charged());
+        entry["asked"] = json!(BTreeMap::from(counts));
         entry["milliseconds"] = json!(started.elapsed().as_millis() as u64);
         let mut line = serde_json::to_vec(&entry)?;
         line.push(b'\n');
@@ -335,14 +432,16 @@ impl Request {
                     .size_limit(LIMIT)
                     .dfa_size_limit(8 * LIMIT)
                     .build()
-                    .context("Unsupported or oversized pattern. Simplify it or search a literal.")
+                    .context("Nothing was read. Unsupported or oversized pattern. Simplify it or search a literal.")
             })
             .collect()
     }
 
     /// Run every search of one command in a single pass over the eligible files.
-    fn find(&self, at: &Access, tree: &[Entry], lookups: &[Regex]) -> Result<Vec<Reply>> {
-        let within = globs(&self.within)?;
+    fn find(&self, at: &Access, tree: &[Entry], ready: &Prepared) -> Result<Vec<Reply>> {
+        let Prepared {
+            lookups, within, ..
+        } = ready;
         let scope = source::scope(tree, |path| {
             within.as_ref().is_none_or(|set| set.is_match(path))
         });
@@ -583,17 +682,7 @@ impl Request {
         Ok((evidence, total))
     }
 
-    fn excerpt(&self, at: &Access, tree: &[Entry], wanted: &str) -> Result<Reply> {
-        let (path, first) = match wanted.rsplit_once(':') {
-            Some((path, line)) if line.bytes().all(|b| b.is_ascii_digit()) => (
-                path,
-                line.parse::<usize>()
-                    .ok()
-                    .filter(|line| *line > 0)
-                    .context("Use a positive line.")?,
-            ),
-            _ => (wanted, self.line),
-        };
+    fn excerpt(&self, at: &Access, tree: &[Entry], path: &str, first: usize) -> Result<Reply> {
         let scope = source::scope(tree, |name| name == path);
         let mut reason = None;
         let mut evidence = Vec::new();
@@ -673,7 +762,7 @@ impl Request {
 
     /// Show directories first and individual files once the selection is small enough.
     fn list(&self, tree: &[Entry], wanted: &str) -> Result<Reply> {
-        let root = matches!(wanted.trim_matches('/'), "" | ".");
+        let root = whole(wanted);
         let set = if root { None } else { globs(&[wanted.into()])? };
         let scope = source::scope(tree, |path| {
             set.as_ref().is_none_or(|set| set.is_match(path))
@@ -869,9 +958,6 @@ fn stem(path: &str) -> &str {
 
 fn related(at: &Access, tree: &[Entry], path: &str) -> Result<Reply> {
     let scope = source::scope(tree, |_| true);
-    if !scope.eligible.iter().any(|entry| entry.path == path) {
-        bail!("Name one readable committed file. Find it with --files '<glob>'.");
-    }
     let paths: BTreeSet<&str> = scope.eligible.iter().map(|e| e.path.as_str()).collect();
     let name = stem(path);
     let mention = (name.len() >= 3)

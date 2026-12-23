@@ -92,11 +92,11 @@ struct Audit {
         help = "Close without a specialist, as <family>=inapplicable or <family>=budget, repeatable"
     )]
     omit: Vec<String>,
-    #[arg(long,requires="resume",conflicts_with_all=["search","excerpt","files","related","host","record","setup","select"],help="Load one specialist guide during a standard audit")]
+    #[arg(long,requires="resume",conflicts_with_all=["host","record","setup","select"],help="Load one specialist guide during a standard audit")]
     guide: Option<String>,
     #[arg(long, requires = "harness")]
     second_look: bool,
-    #[arg(long,requires="resume",conflicts_with_all=["host","search","excerpt","files","related","setup","select"],help="Record the investigator's challenged findings as JSON")]
+    #[arg(long,requires="resume",conflicts_with_all=["host","setup","select"],help="Record the investigator's challenged findings as JSON")]
     record: Option<String>,
     #[arg(long, value_parser=clap::value_parser!(u64).range(1..=86400),default_value_t=180)]
     max_seconds: u64,
@@ -181,6 +181,12 @@ fn audit(options: Audit) -> Result<()> {
             "A positive dollar cap requires --harness claude. Codex has no enforceable dollar or token meter here. Use --max-seconds and --max-activities instead."
         );
     }
+    source.check_options()?;
+    if source.active() && (guide.is_some() || record.is_some()) {
+        bail!(
+            "Nothing was read or saved. --search, --excerpt, --files and --related can be combined with each other, but not with --guide or --record, which change the audit. Send the source requests first, then repeat the other option in its own command."
+        );
+    }
     let budget = max_activities.unwrap_or(12);
     if !source.active() {
         println!(
@@ -191,7 +197,7 @@ fn audit(options: Audit) -> Result<()> {
         && (resume.is_none() || setup.is_some() || select.is_some() || max_activities.is_some())
     {
         bail!(
-            "Use --resume with a completed preflight before reading source. Record setup decisions separately."
+            "Nothing was read. Use --resume with a completed preflight before reading source. Send --setup, --select and --max-activities in their own command."
         );
     }
     let repo = Repo::open(&repo)?;
@@ -659,7 +665,7 @@ fn quoted(path: &Path) -> String {
 }
 
 /// Focused skills rely on this text because a harness may not let them open the audit skill.
-const READING: &str = "Read committed source with this audit and --resume <directory>. --files [<directory or glob>] lists files and --related <path> shows importers and mentions. Both are free. --search '<literal>' covers every eligible file, with --in <directory or glob>, --word, --ignore-case, --regex, --context <0-5> and --page <n>. --excerpt <path>:<first line> returns up to 80 lines. Repeat --search or --excerpt to combine related requests in one command. Each one counts as a source request. Only a complete search with no match supports a claim that something is absent, and only for the files it searched.";
+const READING: &str = "Read committed source with this audit and --resume <directory>. --files [<directory or glob>] lists files and --related <path> shows importers and mentions. Both are free. --search '<literal>' covers every eligible file, with --in <directory or glob>, --word, --ignore-case, --regex, --context <0-5> and --page <n>. --excerpt <path>:<first line> returns up to 80 lines. Combine up to eight of these four options in one command, repeated or mixed. Each distinct --search or --excerpt counts as one source request. If any part is invalid nothing is read or counted. Send --guide and --record in their own commands. Only a complete search with no match supports a claim that something is absent, and only for the files it searched.";
 const RECORDING: &str = "Findings are not saved yet. Investigate, look for the strongest contrary evidence, then run this audit with --resume <directory> and --record '<JSON array>' once. Each item needs id, title, status (confirmed, suspected, withdrawn, recommendation, strength or unknown), severity, confidence and effort (each low, medium or high), action, consequence, challenge (the strongest alternative and how it was resolved) and evidence (an array of objects with path, line and source, where source is the ID printed after a search or excerpt that shows that line, or quote with one complete committed line instead). Optional fields are counterevidence (same shape), dissent (array of unresolved objections), dependsOn (earlier ids) and cause (an earlier id). Matching counterevidence or any dissent makes a claim disputed, so put resolved alternatives in challenge. Prose is a single line of at most 400 characters. Save '[]' when nothing is supported. Answer from the checked verdicts. Skip saving in a preliminary second look.";
 
 fn emit_guide(output: &Path, family: &str, file: &str) -> Result<()> {
