@@ -56,6 +56,7 @@ Use the evidence format below for each row.
 | [S03 · Return compact evidence without repeated state](https://github.com/saigauthamr/ManyEyes/issues/38) | 13, 15, 22 | 3a09158 · [Context](../evals/audit-baseline/retrieval-recovery.md#context-12-saved-full-audits). 61% fewer printed bytes on 12 replayed audits with unchanged verdicts. Allowance unchanged and logged. Token effect unmeasured. |
 | [S04 · Validate source quotations separately from prose](https://github.com/saigauthamr/ManyEyes/issues/39) | 19, 22, 23 | 3a09158 · [Checks](../evals/audit-baseline/retrieval-recovery.md#checks). Tabs accepted, other control characters, hidden, missing, fabricated and forged citations rejected. |
 | [S05 · Verify retrieval recovery offline before any paid evaluation](https://github.com/saigauthamr/ManyEyes/issues/40) | 19, 24 | 3a09158 · [Report and next experiment](../evals/audit-baseline/retrieval-recovery.md#next-experiment-awaiting-approval). `cargo test --locked --offline` passed 2 unit and 50 CLI tests, plus five replays. Effect on findings unknown until a paid run. #26 stays open. |
+| [D01 · Improve discovery of relevant source under the existing audit budget](https://github.com/saigauthamr/ManyEyes/issues/41) | 3, 13, 16, 19 | Open for maintainer review. e4a77a0 · [Offline evidence](../evals/audit-baseline/discovery.md). `cargo test --locked --offline` passed 2 unit and 55 CLI tests, plus five replays and nine scripted journeys. Effect on agent behavior and findings unknown until an approved paid run. #42 and #26 stay open. |
 
 ## Updating evidence
 

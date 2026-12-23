@@ -1,6 +1,6 @@
 # 0008 Search every eligible file and limit only the response
 
-Status: accepted
+Status: accepted. [0009](0009-project-map.md) proposes replacing the behavior sample.
 
 One set of limits controlled both what a search read and what it returned.
 Search stopped after 32 eligible files in path order. In the first holdout
